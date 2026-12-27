@@ -16,17 +16,15 @@
  */
 package org.apache.commons.lang3.builder;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
-import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ObjectUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 /**
  * Assists in implementing {@link Comparable#compareTo(Object)} methods.
@@ -80,16 +78,18 @@ import org.apache.commons.lang3.tuple.Pair;
  * </p>
  *
  * <p>
- * Alternatively, there are {@link #reflectionCompare(Object, Object) reflectionCompare} methods that use
- * reflection to determine the fields to append. Because fields can be private,
- * {@code reflectionCompare} uses {@link java.lang.reflect.AccessibleObject#setAccessible(boolean)} to
- * bypass normal access control checks. This will fail under a security manager,
- * unless the appropriate permissions are set up correctly. It is also
- * slower than appending explicitly.
+ * Alternatively, the {@link #reflectionCompare(Object, Object) reflectionCompare} methods use reflection to determine which fields to compare.
+ * By default, they call {@link java.lang.reflect.AccessibleObject#setAccessible(boolean) setAccessible(true)} to access private fields.
+ * This requires the appropriate permissions and is slower than appending explicitly.
+ * With forced access disabled, only public fields readable under normal Java access checks are compared.
  * </p>
+ *
  * <p>
- * See also {@link AbstractBuilder#setForceAccessible(boolean)}
+ * Each call to {@code reflectionCompare} reads the {@code "AbstractReflection.forceAccessible"} system property when it reaches the first field to compare.
+ * It uses that setting for the rest of the comparison, including inherited fields. See {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} for details on
+ * how the property controls field access.
  * </p>
+ *
  * <p>
  * A typical implementation of {@code compareTo(Object)} using
  * {@code reflectionCompare} looks like:
@@ -112,7 +112,7 @@ import org.apache.commons.lang3.tuple.Pair;
  * @see Object#hashCode()
  * @see EqualsBuilder
  * @see HashCodeBuilder
- * @see AbstractBuilder#setForceAccessible(boolean)
+ * @see AbstractReflection.AbstractBuilder#setForceAccessible(boolean)
  * @since 1.0
  */
 public class CompareToBuilder extends AbstractReflection implements Builder<Integer> {
@@ -137,9 +137,67 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     }
 
     /**
-     * A registry of objects to detect cyclical object references, avoid infinite loops, and stack overflows.
+     * Tracks comparators by identity only when a comparator delegates the same pair back to a builder.
      */
-    private static final ThreadLocal<Set<Pair<IDKey, IDKey>>> REGISTRY = ThreadLocal.withInitial(HashSet::new);
+    private static final class Delegation {
+        private final List<Comparator<?>> active = new ArrayList<>();
+        private boolean limitReached;
+
+        /**
+         * Starts a path with the original comparator.
+         *
+         * @param comparator the original comparator, or null for natural ordering.
+         */
+        Delegation(final Comparator<?> comparator) {
+            active.add(comparator);
+        }
+
+        /**
+         * Enters a new delegate unless it is already active or keeps creating new instances of the same class.
+         *
+         * @param comparator the delegate, or null for natural ordering.
+         * @return whether to perform the comparison.
+         */
+        boolean enter(final Comparator<?> comparator) {
+            final boolean checkClass = comparator != null && (limitReached || active.size() > MAX_DELEGATIONS);
+            for (int i = 0; i < active.size(); i++) {
+                final Comparator<?> previous = active.get(i);
+                if (previous == comparator) {
+                    return false;
+                }
+                if (checkClass && previous != null && previous.getClass() == comparator.getClass()) {
+                    // Suppress repeated branches while unwinding, but still let another comparator decide the order.
+                    limitReached = true;
+                    return false;
+                }
+            }
+            active.add(comparator);
+            return true;
+        }
+
+        /**
+         * Releases the last delegate.
+         */
+        void exit() {
+            active.remove(active.size() - 1);
+        }
+    }
+
+    /**
+     * Tracks operand pairs independently of comparator instances so a cycle through different pairs is cut on the first repeated pair.
+     */
+    private static final CycleGuard.ForPairs CYCLE_GUARD = CycleGuard.ofPairs();
+
+    /**
+     * A comparator may create a new wrapper on every recursive call. Limit repeated comparator classes only for direct delegations of the same pair.
+     */
+    private static final int MAX_DELEGATIONS = 32;
+
+    /**
+     * The current left operand, right operand, initial comparator and optional delegation stack, in that order.
+     * Between calls the thread retains only an empty JDK array.
+     */
+    private static final ThreadLocal<Object[]> CURRENT = ThreadLocal.withInitial(() -> new Object[4]);
 
     /**
      * Constructs a new Builder.
@@ -151,74 +209,19 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     }
 
     /**
-     * Gets the registry of object pairs being traversed by the reflection
-     * methods in the current thread.
+     * Gets the cycle guard of this class, for tests.
      *
-     * @return Set the registry of objects being traversed.
+     * @return the cycle guard of this class.
      */
-    static Set<Pair<IDKey, IDKey>> getRegistry() {
-        return REGISTRY.get();
-    }
-
-    /**
-     * Tests whether the registry contains the given object pair.
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * Objects might be swapped therefore a check is needed if the object pair
-     * is registered in the given or swapped order.
-     * </p>
-     *
-     * @param lhs {@code this} object to lookup in registry.
-     * @param rhs The other object to lookup on registry.
-     * @return boolean {@code true} if the registry contains the given object.
-     */
-    static boolean isRegistered(final Object lhs, final Object rhs) {
-        return isRegistered(lhs, rhs, getRegistry());
-    }
-
-    /**
-     * Appends to {@code builder} the comparison of {@code lhs}
-     * to {@code rhs} using the fields defined in {@code clazz}.
-     *
-     * @param lhs  left-hand side object.
-     * @param rhs  right-hand side object.
-     * @param clazz  {@link Class} that defines fields to be compared.
-     * @param builder  {@link CompareToBuilder} to append to.
-     * @param useTransients  whether to compare transient fields.
-     * @param excludeFields  fields to exclude.
-     * @param forceAccessible Whether to set fields' accessible flags.
-     */
-    private static void reflectionAppend(
-        final Object lhs,
-        final Object rhs,
-        final Class<?> clazz,
-        final CompareToBuilder builder,
-        final boolean useTransients,
-        final String[] excludeFields,
-        final boolean forceAccessible) {
-
-        final Field[] fields = clazz.getDeclaredFields();
-        for (int i = 0; i < fields.length && builder.comparison == 0; i++) {
-            final Field field = fields[i];
-            final String name = field.getName();
-            if (!ArrayUtils.contains(excludeFields, name)
-                && !name.contains("$")
-                && (useTransients || !Modifier.isTransient(field.getModifiers()))
-                && !Modifier.isStatic(field.getModifiers())) {
-                if (setAccessible(forceAccessible, field)) {
-                    // IllegalAccessException can't happen. Would get a Security exception instead.
-                    // Throw a runtime exception in case the impossible happens.
-                    builder.append(Reflection.getUnchecked(field, lhs), Reflection.getUnchecked(field, rhs));
-                }
-            }
-        }
+    static CycleGuard.ForPairs getCycleGuard() {
+        return CYCLE_GUARD;
     }
 
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>
@@ -242,8 +245,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>
@@ -268,8 +271,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>
@@ -302,24 +305,31 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
         }
         Objects.requireNonNull(lhs, "lhs");
         Objects.requireNonNull(rhs, "rhs");
-        Class<?> lhsClazz = lhs.getClass();
-        if (!lhsClazz.isInstance(rhs)) {
+        final Class<?> lhsClass = lhs.getClass();
+        if (!lhsClass.isInstance(rhs)) {
             throw new ClassCastException();
         }
-        final CompareToBuilder compareToBuilder = new CompareToBuilder();
-        reflectionAppend(lhs, rhs, lhsClazz, compareToBuilder, compareTransients, excludeFields, AbstractReflection.getForceAccessible());
-        while (lhsClazz.getSuperclass() != null && lhsClazz != reflectUpToClass) {
-            lhsClazz = lhsClazz.getSuperclass();
-            reflectionAppend(lhs, rhs, lhsClazz, compareToBuilder, compareTransients, excludeFields, AbstractReflection.getForceAccessible());
+        final CompareToBuilder builder = new CompareToBuilder();
+        final Reflection values = new Reflection();
+        for (Class<?> clazz = lhsClass; clazz != null; clazz = nextSuperclass(clazz, reflectUpToClass)) {
+            for (final Field field : clazz.getDeclaredFields()) {
+                if (!acceptField(field, compareTransients, excludeFields) || !values.read(builder, field, lhs, rhs)) {
+                    continue;
+                }
+                final int result = builder.append(values.left, values.right).toComparison();
+                if (result != 0) {
+                    return result;
+                }
+            }
         }
-        return compareToBuilder.toComparison();
+        return 0;
     }
 
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>
@@ -339,14 +349,14 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @since 2.2
      */
     public static int reflectionCompare(final Object lhs, final Object rhs, final Collection<String> excludeFields) {
-        return reflectionCompare(lhs, rhs, ReflectionToStringBuilder.toNoNullStringArray(excludeFields));
+        return reflectionCompare(lhs, rhs, toNoNullStringArray(excludeFields));
     }
 
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>
@@ -370,29 +380,6 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     }
 
     /**
-     * Registers the given object pair. Used by the reflection methods to avoid infinite loops.
-     *
-     * @param lhs {@code this} object to register.
-     * @param rhs The other object to register.
-     */
-    private static void register(final Object lhs, final Object rhs) {
-        register(lhs, rhs, getRegistry());
-    }
-
-    /**
-     * Unregisters the given object pair.
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * </p>
-     *
-     * @param lhs {@code this} object to unregister.
-     * @param rhs The other object to unregister.
-     */
-    private static void unregister(final Object lhs, final Object rhs) {
-        unregister(lhs, rhs, getRegistry(), REGISTRY);
-    }
-
-    /**
      * Current state of the comparison as appended fields are checked.
      */
     private int comparison;
@@ -405,8 +392,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * </p>
      */
     public CompareToBuilder() {
-        super(builder());
-        comparison = 0;
+        this(builder());
     }
 
     private CompareToBuilder(final Builder builder) {
@@ -421,11 +407,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final boolean lhs, final boolean rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        comparison = lhs ? 1 : -1;
-        return this;
+        return isDecided() ? this : setComparison(Boolean.compare(lhs, rhs));
     }
 
     /**
@@ -442,22 +424,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final boolean[] lhs, final boolean[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
-            return this;
-        }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && comparison == 0; i++) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -471,11 +439,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final byte lhs, final byte rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Byte.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Byte.compare(lhs, rhs));
     }
 
     /**
@@ -492,22 +456,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final byte[] lhs, final byte[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
-            return this;
-        }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && comparison == 0; i++) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -521,11 +471,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final char lhs, final char rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Character.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Character.compare(lhs, rhs));
     }
 
     /**
@@ -542,22 +488,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final char[] lhs, final char[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
-            return this;
-        }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && comparison == 0; i++) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -577,11 +509,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final double lhs, final double rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Double.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Double.compare(lhs, rhs));
     }
 
     /**
@@ -598,22 +526,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final double[] lhs, final double[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
-            return this;
-        }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && comparison == 0; i++) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -633,11 +547,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final float lhs, final float rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Float.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Float.compare(lhs, rhs));
     }
 
     /**
@@ -654,22 +564,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final float[] lhs, final float[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
-            return this;
-        }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && comparison == 0; i++) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -683,11 +579,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final int lhs, final int rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Integer.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Integer.compare(lhs, rhs));
     }
 
     /**
@@ -704,22 +596,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final int[] lhs, final int[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
-            return this;
-        }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && comparison == 0; i++) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -733,11 +611,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final long lhs, final long rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Long.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Long.compare(lhs, rhs));
     }
 
     /**
@@ -754,22 +628,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final long[] lhs, final long[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
-            return this;
-        }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && comparison == 0; i++) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -806,6 +666,11 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * If {@code lhs} is an array, array comparison methods will be used. Otherwise {@code comparator} will be used to compare the objects. If
      * {@code comparator} is {@code null}, {@code lhs} must implement {@link Comparable} instead.
      * </p>
+     * <p>
+     * A comparator may delegate the same pair directly to another comparator or to natural ordering. The builder skips a repeated pair in either order
+     * if the same comparator is already active or the comparison has traversed another pair. To handle recursive calls that create a new comparator
+     * each time, after {@value #MAX_DELEGATIONS} nested delegations the builder also skips a comparator whose class is already active for that pair.
+     * </p>
      *
      * @param lhs        left-hand side object.
      * @param rhs        right-hand side object.
@@ -815,39 +680,15 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @since 2.0
      */
     public CompareToBuilder append(final Object lhs, final Object rhs, final Comparator<?> comparator) {
-        if (comparison != 0 || lhs == rhs) {
+        if (!checkReferences(lhs, rhs)) {
             return this;
         }
-        if (lhs == null) {
-            comparison = -1;
+        if (lhs instanceof Object[] && rhs instanceof Object[]) {
+            // Let the array overload register the pair exactly once, including when called directly.
+            append((Object[]) lhs, (Object[]) rhs, comparator);
             return this;
         }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (isRegistered(lhs, rhs)) {
-            return this;
-        }
-        try {
-            register(lhs, rhs);
-            if (ObjectUtils.isArray(lhs)) {
-                // factor out array case in order to keep method small enough to be inlined
-                appendArray(lhs, rhs, comparator);
-            } else // the simple case, not an array, just test the element
-            if (comparator == null) {
-                @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
-                final Comparable<Object> comparable = (Comparable<Object>) lhs;
-                comparison = comparable.compareTo(rhs);
-            } else {
-                @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
-                final Comparator<Object> comparator2 = (Comparator<Object>) comparator;
-                comparison = comparator2.compare(lhs, rhs);
-            }
-            return this;
-        } finally {
-            unregister(lhs, rhs);
-        }
+        return appendGuarded(lhs, rhs, comparator);
     }
 
     /**
@@ -859,7 +700,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * <li>Check array contents element by element using {@link #append(Object, Object, Comparator)}</li>
      * </ol>
      * <p>
-     * This method will also will be called for the top level of multi-dimensional, ragged, and multi-typed arrays.
+     * This method delegates to {@link #append(Object[], Object[], Comparator)} with natural ordering.
      * </p>
      *
      * @param lhs left-hand side array.
@@ -880,7 +721,9 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * <li>Check array contents element by element using {@link #append(Object, Object, Comparator)}</li>
      * </ol>
      * <p>
-     * This method will also will be called for the top level of multi-dimensional, ragged, and multi-typed arrays.
+     * This method also compares multidimensional, ragged, and mixed-type arrays. If a comparison encounters the same pair of arrays again in either
+     * order on the current path, it skips that pair and continues with the remaining elements. Direct comparator delegation follows the rules of
+     * {@link #append(Object, Object, Comparator)}.
      * </p>
      *
      * @param lhs        left-hand side array.
@@ -891,25 +734,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @since 2.0
      */
     public CompareToBuilder append(final Object[] lhs, final Object[] rhs, final Comparator<?> comparator) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
-            return this;
-        }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
-            append(lhs[i], rhs[i], comparator);
-        }
-        return this;
+        return checkArrays(lhs, rhs) == 0 ? this : appendGuarded(lhs, rhs, comparator);
     }
 
     /**
@@ -920,11 +745,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final short lhs, final short rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Short.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Short.compare(lhs, rhs));
     }
 
     /**
@@ -941,32 +762,28 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final short[] lhs, final short[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
-            return this;
-        }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && comparison == 0; i++) {
             append(lhs[i], rhs[i]);
         }
         return this;
     }
 
+    /**
+     * Compares arrays already on the comparison path. The object array overload has already checked the lengths of reference arrays.
+     *
+     * @param lhs the left-hand array.
+     * @param rhs the right-hand array.
+     * @param comparator the comparator for reference array elements, or {@code null} for natural ordering.
+     */
     private void appendArray(final Object lhs, final Object rhs, final Comparator<?> comparator) {
-        // switch on type of array, to dispatch to the correct handler
-        // handles multidimensional arrays
-        // throws a ClassCastException if rhs is not the correct array type
-        if (lhs instanceof long[]) {
+        if (lhs instanceof Object[]) {
+            final Object[] left = (Object[]) lhs;
+            final Object[] right = (Object[]) rhs;
+            for (int i = 0; i < left.length && comparison == 0; i++) {
+                append(left[i], right[i], comparator);
+            }
+        } else if (lhs instanceof long[]) {
             append((long[]) lhs, (long[]) rhs);
         } else if (lhs instanceof int[]) {
             append((int[]) lhs, (int[]) rhs);
@@ -980,12 +797,56 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
             append((double[]) lhs, (double[]) rhs);
         } else if (lhs instanceof float[]) {
             append((float[]) lhs, (float[]) rhs);
-        } else if (lhs instanceof boolean[]) {
-            append((boolean[]) lhs, (boolean[]) rhs);
         } else {
-            // not an array of primitives
-            // throws a ClassCastException if rhs is not an array
-            append((Object[]) lhs, (Object[]) rhs, comparator);
+            append((boolean[]) lhs, (boolean[]) rhs);
+        }
+    }
+
+    /**
+     * Compares a pair, allowing direct delegation to a different comparator for the same operands.
+     *
+     * @param lhs the non-null left-hand object.
+     * @param rhs the non-null right-hand object.
+     * @param comparator the comparator for non-array values, or {@code null} for natural ordering.
+     * @return this builder.
+     */
+    private CompareToBuilder appendGuarded(final Object lhs, final Object rhs, final Comparator<?> comparator) {
+        final Object[] current = CURRENT.get();
+        final Object[] path = CYCLE_GUARD.path();
+        final int level = CYCLE_GUARD.enter(path, lhs, rhs);
+        if (level == CycleGuard.CYCLE) {
+            if (current[2] == comparator || !CycleGuard.isSamePair(current[0], current[1], lhs, rhs)) {
+                return this;
+            }
+            if (current[3] == null) {
+                current[3] = new Delegation((Comparator<?>) current[2]);
+            }
+            final Delegation delegation = (Delegation) current[3];
+            if (!delegation.enter(comparator)) {
+                return this;
+            }
+            try {
+                return appendValue(lhs, rhs, comparator);
+            } finally {
+                delegation.exit();
+            }
+        }
+        final Object previousLeft = current[0];
+        final Object previousRight = current[1];
+        final Object previousComparator = current[2];
+        final Object previousDelegation = current[3];
+        current[0] = lhs;
+        current[1] = rhs;
+        current[2] = comparator;
+        current[3] = null;
+        try {
+            return appendValue(lhs, rhs, comparator);
+        } finally {
+            current[0] = previousLeft;
+            current[1] = previousRight;
+            current[2] = previousComparator;
+            current[3] = previousDelegation;
+            CYCLE_GUARD.exit(path, level, lhs, rhs);
         }
     }
 
@@ -997,10 +858,29 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @since 2.0
      */
     public CompareToBuilder appendSuper(final int superCompareTo) {
-        if (comparison != 0) {
-            return this;
+        return isDecided() ? this : setComparison(superCompareTo);
+    }
+
+    /**
+     * Compares two values already on the comparison path.
+     *
+     * @param lhs the non-null left-hand object.
+     * @param rhs the non-null right-hand object.
+     * @param comparator the comparator, or null for natural ordering.
+     * @return this builder.
+     */
+    private CompareToBuilder appendValue(final Object lhs, final Object rhs, final Comparator<?> comparator) {
+        if (ObjectUtils.isArray(lhs)) {
+            appendArray(lhs, rhs, comparator);
+        } else if (comparator == null) {
+            @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
+            final Comparable<Object> comparable = (Comparable<Object>) lhs;
+            comparison = comparable.compareTo(rhs);
+        } else {
+            @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
+            final Comparator<Object> comparator2 = (Comparator<Object>) comparator;
+            comparison = comparator2.compare(lhs, rhs);
         }
-        comparison = superCompareTo;
         return this;
     }
 
@@ -1015,6 +895,68 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     @Override
     public Integer build() {
         return Integer.valueOf(toComparison());
+    }
+
+    /**
+     * Checks the array references and lengths, recording the result if they determine the comparison.
+     *
+     * @param lhs the left-hand array.
+     * @param rhs the right-hand array.
+     * @return the common array length, or zero if no elements need to be compared.
+     */
+    private int checkArrays(final Object lhs, final Object rhs) {
+        if (!checkReferences(lhs, rhs)) {
+            return 0;
+        }
+        final int lhsLength = Array.getLength(lhs);
+        final int rhsLength = Array.getLength(rhs);
+        if (lhsLength != rhsLength) {
+            comparison = Integer.compare(lhsLength, rhsLength);
+            return 0;
+        }
+        return lhsLength;
+    }
+
+    /**
+     * Checks the current result and the references, recording their order if exactly one reference is {@code null}.
+     *
+     * @param lhs the left-hand object.
+     * @param rhs the right-hand object.
+     * @return whether the objects are distinct, non-null, and still need to be compared.
+     */
+    private boolean checkReferences(final Object lhs, final Object rhs) {
+        if (isDecided() || lhs == rhs) {
+            return false;
+        }
+        if (lhs == null) {
+            comparison = -1;
+            return false;
+        }
+        if (rhs == null) {
+            comparison = 1;
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Tests whether a previous comparison has determined the order.
+     *
+     * @return whether the comparison is nonzero.
+     */
+    private boolean isDecided() {
+        return comparison != 0;
+    }
+
+    /**
+     * Sets the result of the next comparison.
+     *
+     * @param result the comparison result.
+     * @return {@code this} instance.
+     */
+    private CompareToBuilder setComparison(final int result) {
+        comparison = result;
+        return this;
     }
 
     /**

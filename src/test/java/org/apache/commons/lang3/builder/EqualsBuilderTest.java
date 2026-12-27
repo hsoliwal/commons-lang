@@ -19,10 +19,9 @@ package org.apache.commons.lang3.builder;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Method;
+import java.lang.reflect.Array;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -30,14 +29,38 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
-import org.apache.commons.lang3.reflect.MethodUtils;
+import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Tests {@link EqualsBuilder}.
  */
 class EqualsBuilderTest extends AbstractBuilderTest {
+
+    /**
+     * Counts calls to the overridable methods that update the equality result.
+     */
+    private static final class CountingBuilder extends EqualsBuilder {
+        private int appendSuperCalls;
+        private int setEqualsCalls;
+
+        @Override
+        public EqualsBuilder appendSuper(final boolean superEquals) {
+            appendSuperCalls++;
+            return super.appendSuper(superEquals);
+        }
+
+        @Override
+        protected void setEquals(final boolean isEquals) {
+            setEqualsCalls++;
+            super.setEquals(isEquals);
+        }
+    }
 
     public static class TestACanEqualB {
         private final int a;
@@ -397,6 +420,69 @@ class EqualsBuilderTest extends AbstractBuilderTest {
         }
     }
 
+    /**
+     * Checks equality through the primitive array overload selected by the caller.
+     *
+     * @param <T> the primitive array type.
+     * @param array the array to compare.
+     * @param equal a distinct array with the same elements.
+     * @param different an array with a different last element.
+     * @param append the typed append method.
+     */
+    private static <T> void assertArrayEquality(final T array, final T equal, final T different, final TriFunction<EqualsBuilder, T, T, EqualsBuilder> append) {
+        assertTrue(append.apply(new EqualsBuilder(), array, array).isEquals());
+        assertTrue(append.apply(new EqualsBuilder(), array, equal).isEquals());
+
+        final EqualsBuilder unequal = append.apply(new EqualsBuilder(), different, equal);
+        assertFalse(unequal.isEquals());
+        assertFalse(append.apply(unequal, different, different).isEquals());
+
+        assertFalse(append.apply(new EqualsBuilder(), different, null).isEquals());
+        assertFalse(append.apply(new EqualsBuilder(), null, equal).isEquals());
+        assertTrue(append.apply(new EqualsBuilder(), null, null).isEquals());
+    }
+
+    /**
+     * Checks object equality through {@link EqualsBuilder#isEquals()} or {@link EqualsBuilder#build()}.
+     *
+     * @param finish the method that returns the equality result.
+     */
+    private void assertObjectEquality(final Predicate<EqualsBuilder> finish) {
+        final BiPredicate<Object, Object> equal = (left, right) -> finish.test(new EqualsBuilder().append(left, right));
+        final TestObject o1 = new TestObject(4);
+        final TestObject o2 = new TestObject(5);
+        assertTrue(equal.test(o1, o1));
+        assertFalse(equal.test(o1, o2));
+        o2.setA(4);
+        assertTrue(equal.test(o1, o2));
+        assertFalse(equal.test(o1, this));
+
+        assertFalse(equal.test(o1, null));
+        assertFalse(equal.test(null, o2));
+        assertTrue(equal.test(null, null));
+    }
+
+    /**
+     * Checks equality and the effect of a subsequent equal pair through the selected append overload.
+     *
+     * @param <T> the scalar type.
+     * @param append the operation that selects the append overload.
+     * @param values the pairwise unequal values to compare.
+     */
+    @SafeVarargs
+    private static <T> void assertScalarEquality(final TriFunction<EqualsBuilder, T, T, EqualsBuilder> append, final T... values) {
+        for (int i = 0; i < values.length; i++) {
+            final T left = values[i];
+            for (int j = 0; j < values.length; j++) {
+                final T right = values[j];
+                final EqualsBuilder builder = append.apply(new EqualsBuilder(), left, right);
+                assertEquals(i == j, builder.isEquals(), () -> "Comparing " + formatScalar(left) + " to " + formatScalar(right));
+                assertEquals(i == j, append.apply(builder, left, left).isEquals(),
+                        () -> "Appending an equal pair after comparing " + formatScalar(left) + " to " + formatScalar(right));
+            }
+        }
+    }
+
     @Test
     void testAccessors() {
         final EqualsBuilder equalsBuilder = new EqualsBuilder();
@@ -408,181 +494,96 @@ class EqualsBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testBigDecimal() {
-        testBigDecimalNotEq(BigDecimal.valueOf(1), BigDecimal.valueOf(2));
-        testBigDecimalNotEq(BigDecimal.valueOf(1), BigDecimal.valueOf(1.0));
-        testBigDecimalNotEq(BigDecimal.valueOf(1), BigDecimal.valueOf(1.00));
-        // 2.0 is not equal to 2.00, see BigDecimal#equals()
-        testBigDecimalNotEq(BigDecimal.valueOf(20, 1), BigDecimal.valueOf(200, 2));
+    void testArrayNullAndLengthMismatchesCallSetEqualsOnce() {
+        final CountingBuilder builder = new CountingBuilder();
+        final int[] empty = new int[0];
+        assertTrue(builder.append(empty, empty).append(empty, new int[0]).isEquals());
+        assertEquals(0, builder.setEqualsCalls);
+        assertFalse(builder.append(empty, new int[] { 1 }).isEquals());
+        assertFalse(builder.append(empty, null).isEquals());
+        assertEquals(1, builder.setEqualsCalls);
+        builder.reset();
+        assertFalse(builder.append(null, empty).isEquals());
+        assertEquals(2, builder.setEqualsCalls);
     }
 
-    private void testBigDecimalNotEq(final BigDecimal o1, final BigDecimal o2) {
-        assertNotEquals(o1, o2);
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.NaN, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY).isEquals());
+    @Test
+    void testArrayUsesOverriddenAppend() {
+        final List<Integer> leftValues = new ArrayList<>();
+        final EqualsBuilder builder = new EqualsBuilder() {
+            @Override
+            public EqualsBuilder append(final int lhs, final int rhs) {
+                leftValues.add(lhs);
+                return super.append(Math.abs(lhs), Math.abs(rhs));
+            }
+        };
+        assertTrue(builder.append(new int[] { -1 }, new int[] { 1 }).isEquals());
+        assertFalse(builder.append(new int[] { 2, 3, 4 }, new int[] { 2, 4, 3 }).isEquals());
+        assertEquals(Arrays.asList(-1, 2, 3), leftValues);
+    }
+
+    @Test
+    void testBigDecimal() {
+        // Preserve the scale of each decimal, including trailing zeros.
+        final BigDecimal oneWithScaleTwo = new BigDecimal("1.00");
+        assertTrue(new EqualsBuilder().append(oneWithScaleTwo, BigDecimal.valueOf(100, 2)).isEquals());
+        assertScalarEquality(EqualsBuilder::append, BigDecimal.ONE, new BigDecimal("1.0"), oneWithScaleTwo,
+                BigDecimal.valueOf(2), new BigDecimal("2.0"), new BigDecimal("2.00"), Double.NaN);
     }
 
     @Test
     void testBigInteger() {
-        final BigInteger o1 = BigInteger.valueOf(1);
-        final BigInteger o2 = BigInteger.valueOf(2);
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.NaN, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY).isEquals());
+        assertTrue(new EqualsBuilder().append(BigInteger.ONE, new BigInteger("1")).isEquals());
+        assertScalarEquality(EqualsBuilder::append, BigInteger.ONE, BigInteger.valueOf(2), Double.NaN);
     }
 
     @Test
     void testBoolean() {
-        final boolean o1 = true;
-        final boolean o2 = false;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.booleanValue(), right.booleanValue()), true, false);
     }
 
     @Test
     void testBooleanArray() {
-        final boolean[] obj1 = new boolean[2];
-        obj1[0] = true;
-        obj1[1] = false;
-        final boolean[] obj2 = new boolean[2];
-        obj2[0] = true;
-        obj2[1] = false;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        obj1[1] = true;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertFalse(new EqualsBuilder().append(obj1, obj2).append(obj1, obj1).isEquals());
-
-        final boolean[] nullArr1 = null;
-        final boolean[] nullArr2 = null;
-        assertFalse(new EqualsBuilder().append(obj1, nullArr2).isEquals());
-        assertFalse(new EqualsBuilder().append(nullArr1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr1).isEquals());
-    }
-
-    @Test
-    void testBooleanArrayHiddenByObject() {
-        final boolean[] array1 = new boolean[2];
-        array1[0] = true;
-        array1[1] = false;
-        final boolean[] array2 = new boolean[2];
-        array2[0] = true;
-        array2[1] = false;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array2).isEquals());
-        array1[1] = true;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
+        final boolean[] array = { true, false };
+        assertArrayEquality(array, array.clone(), new boolean[] { true, true }, EqualsBuilder::append);
     }
 
     @Test
     void testByte() {
-        final byte o1 = 1;
-        final byte o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.byteValue(), right.byteValue()), (byte) 1, (byte) 2);
     }
 
     @Test
     void testByteArray() {
-        final byte[] obj1 = new byte[2];
-        obj1[0] = 5;
-        obj1[1] = 6;
-        final byte[] obj2 = new byte[2];
-        obj2[0] = 5;
-        obj2[1] = 6;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        obj1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertFalse(new EqualsBuilder().append(obj1, obj2).append(obj1, obj1).isEquals());
-
-        final byte[] nullArr1 = null;
-        final byte[] nullArr2 = null;
-        assertFalse(new EqualsBuilder().append(obj1, nullArr2).isEquals());
-        assertFalse(new EqualsBuilder().append(nullArr1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr1).isEquals());
-    }
-
-    @Test
-    void testByteArrayHiddenByObject() {
-        final byte[] array1 = new byte[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final byte[] array2 = new byte[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array2).isEquals());
-        array1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
+        final byte[] array = { 5, 6 };
+        assertArrayEquality(array, array.clone(), new byte[] { 5, 7 }, EqualsBuilder::append);
     }
 
     @Test
     void testChar() {
-        final char o1 = 1;
-        final char o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.charValue(), right.charValue()), (char) 1, (char) 2);
     }
 
     @Test
     void testCharArray() {
-        final char[] obj1 = new char[2];
-        obj1[0] = 5;
-        obj1[1] = 6;
-        final char[] obj2 = new char[2];
-        obj2[0] = 5;
-        obj2[1] = 6;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        obj1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertFalse(new EqualsBuilder().append(obj1, obj2).append(obj1, obj1).isEquals());
-
-        final char[] nullArr1 = null;
-        final char[] nullArr2 = null;
-        assertFalse(new EqualsBuilder().append(obj1, nullArr2).isEquals());
-        assertFalse(new EqualsBuilder().append(nullArr1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr1).isEquals());
+        final char[] array = { 5, 6 };
+        assertArrayEquality(array, array.clone(), new char[] { 5, 7 }, EqualsBuilder::append);
     }
 
     @Test
-    void testCharArrayHiddenByObject() {
-        final char[] array1 = new char[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final char[] array2 = new char[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array2).isEquals());
-        array1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
+    void testCycleGuardMatchesSwappedPairs() {
+        final Object firstObject = new Object();
+        final Object secondObject = new Object();
+        final CycleGuard.ForPairs guard = EqualsBuilder.getCycleGuard();
+        final Object[] path = guard.path();
+        final int level = guard.enter(path, firstObject, secondObject);
+        try {
+            assertEquals(CycleGuard.CYCLE, guard.enter(path, firstObject, secondObject));
+            assertEquals(CycleGuard.CYCLE, guard.enter(path, secondObject, firstObject)); // LANG-1349
+        } finally {
+            guard.exit(path, level, firstObject, secondObject);
+        }
+        assertEquals(0, guard.countReferences());
     }
 
     /**
@@ -613,377 +614,70 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testDouble() {
-        final double o1 = 1;
-        final double o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.NaN, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.doubleValue(), right.doubleValue()),
+                1.0, 2.0, -0.0, 0.0, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Double.NaN);
     }
 
     @Test
     void testDoubleArray() {
-        final double[] obj1 = new double[2];
-        obj1[0] = 5;
-        obj1[1] = 6;
-        final double[] obj2 = new double[2];
-        obj2[0] = 5;
-        obj2[1] = 6;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        obj1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertFalse(new EqualsBuilder().append(obj1, obj2).append(obj1, obj1).isEquals());
-
-        final double[] nullArr1 = null;
-        final double[] nullArr2 = null;
-        assertFalse(new EqualsBuilder().append(obj1, nullArr2).isEquals());
-        assertFalse(new EqualsBuilder().append(nullArr1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr1).isEquals());
-    }
-
-    @Test
-    void testDoubleArrayHiddenByObject() {
-        final double[] array1 = new double[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final double[] array2 = new double[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array2).isEquals());
-        array1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
+        final double[] array = { 5, 6 };
+        assertArrayEquality(array, array.clone(), new double[] { 5, 7 }, EqualsBuilder::append);
     }
 
     @Test
     void testFloat() {
-        final float o1 = 1;
-        final float o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, Float.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Float.NaN, Float.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.floatValue(), right.floatValue()),
+                1.0f, 2.0f, -0.0f, 0.0f, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, Float.NaN);
     }
 
     @Test
     void testFloatArray() {
-        final float[] obj1 = new float[2];
-        obj1[0] = 5;
-        obj1[1] = 6;
-        final float[] obj2 = new float[2];
-        obj2[0] = 5;
-        obj2[1] = 6;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        obj1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertFalse(new EqualsBuilder().append(obj1, obj2).append(obj1, obj1).isEquals());
-
-        final float[] nullArr1 = null;
-        final float[] nullArr2 = null;
-        assertFalse(new EqualsBuilder().append(obj1, nullArr2).isEquals());
-        assertFalse(new EqualsBuilder().append(nullArr1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr1).isEquals());
-    }
-
-    @Test
-    void testFloatArrayHiddenByObject() {
-        final float[] array1 = new float[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final float[] array2 = new float[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array2).isEquals());
-        array1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
+        final float[] array = { 5, 6 };
+        assertArrayEquality(array, array.clone(), new float[] { 5, 7 }, EqualsBuilder::append);
     }
 
     @Test
     void testInt() {
-        final int o1 = 1;
-        final int o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.intValue(), right.intValue()), 1, 2);
     }
 
     @Test
     void testIntArray() {
-        final int[] obj1 = new int[2];
-        obj1[0] = 5;
-        obj1[1] = 6;
-        final int[] obj2 = new int[2];
-        obj2[0] = 5;
-        obj2[1] = 6;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        obj1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertFalse(new EqualsBuilder().append(obj1, obj2).append(obj1, obj1).isEquals());
-
-        final int[] nullArr1 = null;
-        final int[] nullArr2 = null;
-        assertFalse(new EqualsBuilder().append(obj1, nullArr2).isEquals());
-        assertFalse(new EqualsBuilder().append(nullArr1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr1).isEquals());
-    }
-
-    @Test
-    void testIntArrayHiddenByObject() {
-        final int[] array1 = new int[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final int[] array2 = new int[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array2).isEquals());
-        array1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-    }
-
-    @Test
-    void testIsRegistered() throws Exception {
-        final Object firstObject = new Object();
-        final Object secondObject = new Object();
-
-        try {
-            final Method registerMethod = MethodUtils.getMatchingMethod(EqualsBuilder.class, "register", Object.class, Object.class);
-            registerMethod.setAccessible(true);
-            registerMethod.invoke(null, firstObject, secondObject);
-
-            assertTrue(EqualsBuilder.isRegistered(firstObject, secondObject));
-            assertTrue(EqualsBuilder.isRegistered(secondObject, firstObject)); // LANG-1349
-        } finally {
-            final Method unregisterMethod = MethodUtils.getMatchingMethod(EqualsBuilder.class, "unregister", Object.class, Object.class);
-            unregisterMethod.setAccessible(true);
-            unregisterMethod.invoke(null, firstObject, secondObject);
-        }
+        final int[] array = { 5, 6 };
+        assertArrayEquality(array, array.clone(), new int[] { 5, 7 }, EqualsBuilder::append);
     }
 
     @Test
     void testLong() {
-        final long o1 = 1L;
-        final long o2 = 2L;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.longValue(), right.longValue()), 1L, 2L);
     }
 
     @Test
     void testLongArray() {
-        final long[] obj1 = new long[2];
-        obj1[0] = 5L;
-        obj1[1] = 6L;
-        final long[] obj2 = new long[2];
-        obj2[0] = 5L;
-        obj2[1] = 6L;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        obj1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertFalse(new EqualsBuilder().append(obj1, obj2).append(obj1, obj1).isEquals());
-
-        final long[] nullArr1 = null;
-        final long[] nullArr2 = null;
-        assertFalse(new EqualsBuilder().append(obj1, nullArr2).isEquals());
-        assertFalse(new EqualsBuilder().append(nullArr1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr1).isEquals());
+        final long[] array = { 5, 6 };
+        assertArrayEquality(array, array.clone(), new long[] { 5, 7 }, EqualsBuilder::append);
     }
 
-    @Test
-    void testLongArrayHiddenByObject() {
-        final long[] array1 = new long[2];
-        array1[0] = 5L;
-        array1[1] = 6L;
-        final long[] array2 = new long[2];
-        array2[0] = 5L;
-        array2[1] = 6L;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array2).isEquals());
-        array1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-    }
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("nestedPrimitiveArrays")
+    void testNestedPrimitiveArrays(final Object[] array, final Object[] equal, final Object[] longer, final Object greater) {
+        assertTrue(new EqualsBuilder().append(array, array).isEquals());
+        assertTrue(new EqualsBuilder().append(array, equal).isEquals());
+        assertFalse(new EqualsBuilder().append(array, longer).isEquals());
+        assertFalse(new EqualsBuilder().append(longer, array).isEquals());
 
-    @Test
-    void testMixedArray() {
-        final Object[] array1 = new Object[2];
-        final Object[] array2 = new Object[2];
-        for (int i = 0; i < array1.length; ++i) {
-            array1[i] = new long[2];
-            array2[i] = new long[2];
-            for (int j = 0; j < 2; ++j) {
-                ((long[]) array1[i])[j] = (i + 1) * (j + 1);
-                ((long[]) array2[i])[j] = (i + 1) * (j + 1);
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        ((long[]) array1[1])[1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
-        assertFalse(new EqualsBuilder().append(array1, array2).append(array1, array2).isEquals());
-    }
+        Array.set(array[1], 1, greater);
+        final EqualsBuilder unequal = new EqualsBuilder().append(array, equal);
+        assertFalse(unequal.isEquals());
+        assertFalse(unequal.append(array, equal).isEquals());
+        assertFalse(unequal.append(array, array).isEquals());
+        assertFalse(new EqualsBuilder().append(equal, array).isEquals());
 
-    @Test
-    void testMultiBooleanArray() {
-        final boolean[][] array1 = new boolean[2][2];
-        final boolean[][] array2 = new boolean[2][2];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = i == 1 || j == 1;
-                array2[i][j] = i == 1 || j == 1;
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = false;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
-
-        // compare 1 dim to 2.
-        final boolean[] array3 = {true, true};
-        assertFalse(new EqualsBuilder().append(array1, array3).isEquals());
-        assertFalse(new EqualsBuilder().append(array3, array1).isEquals());
-        assertFalse(new EqualsBuilder().append(array2, array3).isEquals());
-        assertFalse(new EqualsBuilder().append(array3, array2).isEquals());
-    }
-
-    @Test
-    void testMultiByteArray() {
-        final byte[][] array1 = new byte[2][2];
-        final byte[][] array2 = new byte[2][2];
-        for (byte i = 0; i < array1.length; ++i) {
-            for (byte j = 0; j < array1[0].length; j++) {
-                array1[i][j] = i;
-                array2[i][j] = i;
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
-    }
-
-    @Test
-    void testMultiCharArray() {
-        final char[][] array1 = new char[2][2];
-        final char[][] array2 = new char[2][2];
-        for (char i = 0; i < array1.length; ++i) {
-            for (char j = 0; j < array1[0].length; j++) {
-                array1[i][j] = i;
-                array2[i][j] = i;
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
-    }
-
-    @Test
-    void testMultiDoubleArray() {
-        final double[][] array1 = new double[2][2];
-        final double[][] array2 = new double[2][2];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
-    }
-
-    @Test
-    void testMultiFloatArray() {
-        final float[][] array1 = new float[2][2];
-        final float[][] array2 = new float[2][2];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
-    }
-
-    @Test
-    void testMultiIntArray() {
-        final int[][] array1 = new int[2][2];
-        final int[][] array2 = new int[2][2];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
-    }
-
-    @Test
-    void testMultiLongArray() {
-        final long[][] array1 = new long[2][2];
-        final long[][] array2 = new long[2][2];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
-    }
-
-    @Test
-    void testMultiShortArray() {
-        final short[][] array1 = new short[2][2];
-        final short[][] array2 = new short[2][2];
-        for (short i = 0; i < array1.length; ++i) {
-            for (short j = 0; j < array1[0].length; j++) {
-                array1[i][j] = i;
-                array2[i][j] = i;
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
+        final Object row = array[1];
+        assertFalse(new EqualsBuilder().append(array, row).isEquals());
+        assertFalse(new EqualsBuilder().append(row, array).isEquals());
+        assertFalse(new EqualsBuilder().append(equal, row).isEquals());
+        assertFalse(new EqualsBuilder().append(row, equal).isEquals());
     }
 
     /**
@@ -1001,18 +695,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObject() {
-        final TestObject o1 = new TestObject(4);
-        final TestObject o2 = new TestObject(5);
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        o2.setA(4);
-        assertTrue(new EqualsBuilder().append(o1, o2).isEquals());
-
-        assertFalse(new EqualsBuilder().append(o1, this).isEquals());
-
-        assertFalse(new EqualsBuilder().append(o1, null).isEquals());
-        assertFalse(new EqualsBuilder().append(null, o2).isEquals());
-        assertTrue(new EqualsBuilder().append((Object) null, null).isEquals());
+        assertObjectEquality(EqualsBuilder::isEquals);
     }
 
     @Test
@@ -1067,18 +750,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObjectBuild() {
-        final TestObject o1 = new TestObject(4);
-        final TestObject o2 = new TestObject(5);
-        assertEquals(Boolean.TRUE, new EqualsBuilder().append(o1, o1).build());
-        assertEquals(Boolean.FALSE, new EqualsBuilder().append(o1, o2).build());
-        o2.setA(4);
-        assertEquals(Boolean.TRUE, new EqualsBuilder().append(o1, o2).build());
-
-        assertEquals(Boolean.FALSE, new EqualsBuilder().append(o1, this).build());
-
-        assertEquals(Boolean.FALSE, new EqualsBuilder().append(o1, null).build());
-        assertEquals(Boolean.FALSE, new EqualsBuilder().append(null, o2).build());
-        assertEquals(Boolean.TRUE, new EqualsBuilder().append((Object) null, null).build());
+        assertObjectEquality(EqualsBuilder::build);
     }
 
     @Test
@@ -1102,6 +774,17 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
         assertTrue(new EqualsBuilder().setTestRecursive(true).append(oNull, oNull).isEquals());
         assertFalseIfAccessible(new EqualsBuilder().setTestRecursive(true).append(o1A, oNull).isEquals());
+    }
+
+    @Test
+    void testObjectRecursiveArrayAndNonArray() {
+        final Object value = new Object();
+        for (final Object array : new Object[] { new int[0], new Object[0] }) {
+            assertFalse(new EqualsBuilder().setTestRecursive(true).append(value, array).isEquals());
+            assertFalse(new EqualsBuilder().setTestRecursive(true).append(array, value).isEquals());
+            assertFalse(EqualsBuilder.reflectionEquals(value, array, false, null, true));
+            assertFalse(EqualsBuilder.reflectionEquals(array, value, false, null, true));
+        }
     }
 
     @Test
@@ -1151,45 +834,42 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObjectRecursiveGenericString() {
-        // Note: Do not use literals, because string literals are always mapped by same object (internal() of String))!
-        final String s1A = String.valueOf(1);
+        // LANG-1356: Populate the hash code cache of only one of two distinct, equal strings.
+        final String s1A = String.valueOf(new char[] { '1' });
         final TestRecursiveGenericObject<String> o1A = new TestRecursiveGenericObject<>(s1A);
-        final TestRecursiveGenericObject<String> o1B = new TestRecursiveGenericObject<>(String.valueOf(1));
-        final TestRecursiveGenericObject<String> o2 = new TestRecursiveGenericObject<>(String.valueOf(2));
-
-        // To trigger bug reported in LANG-1356, call hashCode only on string in instance o1_a
+        final TestRecursiveGenericObject<String> o1B = new TestRecursiveGenericObject<>(String.valueOf(new char[] { '1' }));
+        final TestRecursiveGenericObject<String> o2 = new TestRecursiveGenericObject<>("2");
         s1A.hashCode();
 
-        assertTrue(new EqualsBuilder().setTestRecursive(true).append(o1A, o1B).isEquals());
-        assertTrue(new EqualsBuilder().setTestRecursive(true).append(o1B, o1A).isEquals());
-
-        assertFalseIfAccessible(new EqualsBuilder().setTestRecursive(true).append(o1B, o2).isEquals());
+        for (final EqualsBuilder builder : Arrays.asList(new EqualsBuilder(), EqualsBuilder.builder().get())) {
+            builder.setTestRecursive(true);
+            assertTrue(builder.append(o1A, o1B).isEquals());
+            assertTrue(builder.append(o1B, o1A).isEquals());
+            assertFalseIfAccessible(builder.append(o1B, o2).isEquals());
+        }
     }
 
     @Test
     void testObjectsBypassReflectionClasses() {
-        final List<Class<?>> bypassReflectionClasses = new ArrayList<>();
-        bypassReflectionClasses.add(List.class);
-        bypassReflectionClasses.add(Boolean.class);
-        assertTrue(new EqualsBuilder().setBypassReflectionClasses(bypassReflectionClasses).isEquals());
+        final TestRecursiveInnerObject left = new TestRecursiveInnerObject(1);
+        final TestRecursiveInnerObject right = new TestRecursiveInnerObject(1);
+        for (final EqualsBuilder builder : Arrays.asList(new EqualsBuilder(), EqualsBuilder.builder().get())) {
+            builder.setTestRecursive(true);
+            assertTrue(builder.append(left, right).isEquals());
+            builder.setBypassReflectionClasses(Arrays.asList(String.class, TestRecursiveInnerObject.class));
+            assertFalse(builder.append(left, right).isEquals());
+        }
     }
 
-    @Test
-    void testRaggedArray() {
-        final long[][] array1 = new long[2][];
-        final long[][] array2 = new long[2][];
-        for (int i = 0; i < array1.length; ++i) {
-            array1[i] = new long[2];
-            array2[i] = new long[2];
-            for (int j = 0; j < array1[i].length; ++j) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("primitiveArrays")
+    void testPrimitiveArrayHiddenByObject(final Object array, final Object equal, final Object longer, final Object greater) {
+        assertTrue(new EqualsBuilder().append(array, array).isEquals());
+        assertTrue(new EqualsBuilder().append(array, equal).isEquals());
+        assertFalse(new EqualsBuilder().append(array, longer).isEquals());
+
+        Array.set(array, 1, greater);
+        assertFalse(new EqualsBuilder().append(array, equal).isEquals());
     }
 
     @Test
@@ -1425,52 +1105,26 @@ class EqualsBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
+    void testScalarAppendDispatch() {
+        final CountingBuilder builder = new CountingBuilder();
+        assertTrue(builder.append(true, true).append((byte) 1, (byte) 1).append('a', 'a').isEquals());
+        assertFalse(builder.append(1, 1).append(1L, 1L).append((short) 1, (short) 2).isEquals());
+        assertEquals(0, builder.appendSuperCalls);
+        builder.reset();
+        assertFalse(builder.appendSuper(false).isEquals());
+        assertEquals(1, builder.appendSuperCalls);
+        assertEquals(0, builder.setEqualsCalls);
+    }
+
+    @Test
     void testShort() {
-        final short o1 = 1;
-        final short o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.shortValue(), right.shortValue()), (short) 1, (short) 2);
     }
 
     @Test
     void testShortArray() {
-        final short[] obj1 = new short[2];
-        obj1[0] = 5;
-        obj1[1] = 6;
-        final short[] obj2 = new short[2];
-        obj2[0] = 5;
-        obj2[1] = 6;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        obj1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertFalse(new EqualsBuilder().append(obj1, obj2).append(obj1, obj1).isEquals());
-
-        final short[] nullArr1 = null;
-        final short[] nullArr2 = null;
-        assertFalse(new EqualsBuilder().append(obj1, nullArr2).isEquals());
-        assertFalse(new EqualsBuilder().append(nullArr1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr2).isEquals());
-        assertTrue(new EqualsBuilder().append(nullArr1, nullArr1).isEquals());
-    }
-
-    @Test
-    void testShortArrayHiddenByObject() {
-        final short[] array1 = new short[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final short[] array2 = new short[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        assertTrue(new EqualsBuilder().append(obj1, obj1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, obj2).isEquals());
-        assertTrue(new EqualsBuilder().append(obj1, array2).isEquals());
-        array1[1] = 7;
-        assertFalse(new EqualsBuilder().append(obj1, obj2).isEquals());
+        final short[] array = { 5, 6 };
+        assertArrayEquality(array, array.clone(), new short[] { 5, 7 }, EqualsBuilder::append);
     }
 
     @Test
@@ -1481,7 +1135,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
         assertFalse(new EqualsBuilder().appendSuper(false).append(o1, o1).isEquals());
         assertFalse(new EqualsBuilder().appendSuper(true).append(o1, o2).isEquals());
         assertFalse(new EqualsBuilder().appendSuper(false).append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().appendSuper(false).append(o1, o2).isEquals());
+        assertFalse(new EqualsBuilder().append(o1, o2).appendSuper(true).isEquals());
         assertFalse(new EqualsBuilder().append(o1, o2).appendSuper(false).isEquals());
     }
 

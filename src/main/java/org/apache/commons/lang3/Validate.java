@@ -249,7 +249,7 @@ public class Validate {
     /**
      * Gets the message using {@link String#format(String, Object...) String.format(message, values)} if the values are not empty, otherwise return the message
      * unformatted. This method exists to allow validation methods declaring a String message and varargs parameters to be used without any message parameters
-     * when the message contains special characters, e.g. {@code Validate.isTrue(false, "%Failed%")}.
+     * when the message contains special characters, for example, {@code Validate.isTrue(false, "%Failed%")}.
      *
      * @param message The {@link String#format(String, Object...)} exception message if invalid, not null.
      * @param values  The optional values for the formatted message.
@@ -668,19 +668,18 @@ public class Validate {
      * <pre>Validate.noNullElements(myCollection);</pre>
      *
      * <p>
-     * If the iterable is {@code null}, then the message in the exception
-     * is &quot;The validated object is null&quot;.
+     * If the iterable is {@code null}, then the message in the exception is {@code "iterable"}.
+     * </p>
      *
      * <p>
-     * If the array has a {@code null} element, then the message in the
-     * exception is &quot;The validated iterable contains null element at index:
-     * &quot; followed by the index.
+     * If the iterable has a {@code null} element, then the message in the exception is
+     * &quot;The validated collection contains null element at index: &quot; followed by the zero-based iteration index of the first null element.
      * </p>
      *
      * @param <T> The iterable type.
      * @param iterable  The iterable to check, validated not null by this method.
      * @return The validated iterable (never {@code null} method for chaining).
-     * @throws NullPointerException Thrown if the array is {@code null}.
+     * @throws NullPointerException Thrown if the iterable is {@code null}.
      * @throws IllegalArgumentException Thrown if an element is {@code null}.
      * @see #noNullElements(Iterable, String, Object...)
      */
@@ -696,13 +695,12 @@ public class Validate {
      * <pre>Validate.noNullElements(myCollection, "The collection contains null at position %d");</pre>
      *
      * <p>
-     * If the iterable is {@code null}, then the message in the exception
-     * is &quot;The validated object is null&quot;.
+     * If the iterable is {@code null}, then the message in the exception is {@code "iterable"}.
+     * </p>
      *
      * <p>
-     * If the iterable has a {@code null} element, then the iteration
-     * index of the invalid element is appended to the {@code values}
-     * argument.
+     * If the iterable has a {@code null} element, then the zero-based iteration index of the first null element is appended to the {@code values}
+     * argument before formatting the exception message.
      * </p>
      *
      * @param <T> The iterable type.
@@ -710,7 +708,7 @@ public class Validate {
      * @param message  The {@link String#format(String, Object...)} exception message if invalid, not null.
      * @param values  The optional values for the formatted exception message, null array not recommended.
      * @return The validated iterable (never {@code null} method for chaining).
-     * @throws NullPointerException Thrown if the array is {@code null}.
+     * @throws NullPointerException Thrown if the iterable is {@code null}.
      * @throws IllegalArgumentException Thrown if an element is {@code null}.
      * @see #noNullElements(Iterable)
      */
@@ -718,8 +716,9 @@ public class Validate {
         Objects.requireNonNull(iterable, "iterable");
         final AtomicInteger ai = new AtomicInteger();
         iterable.forEach(e -> {
+            final int index = ai.getAndIncrement();
             if (e == null) {
-                throw new IllegalArgumentException(getMessage(message, ArrayUtils.addAll(values, ai.getAndIncrement())));
+                throw new IllegalArgumentException(getMessage(message, ArrayUtils.addAll(values, index)));
             }
         });
         return iterable;

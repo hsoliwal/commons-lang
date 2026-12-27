@@ -43,6 +43,8 @@ import org.apache.commons.lang3.ThreadUtils.ThreadGroupPredicate;
 import org.apache.commons.lang3.ThreadUtils.ThreadPredicate;
 import org.apache.commons.lang3.function.Predicates;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link ThreadUtils}.
@@ -196,6 +198,12 @@ class ThreadUtilsTest extends AbstractLangTest {
         ThreadUtils.join(new Thread(), Duration.ZERO);
     }
 
+    @ParameterizedTest
+    @ValueSource(longs = { -1, -999_999, -1_000_001 })
+    void testJoinRejectsNegativeDuration(final long nanos) {
+        assertIllegalArgumentException(() -> ThreadUtils.join(new Thread(), Duration.ofNanos(nanos)));
+    }
+
     @Test
     void testNoThread() {
         assertEquals(0, ThreadUtils.findThreadsByName("some_thread_which_does_not_exist_18762ZucTT").size());
@@ -280,6 +288,18 @@ class ThreadUtilsTest extends AbstractLangTest {
         Thread.interrupted();
         ThreadUtils.sleepQuietly(Duration.ofMillis(10));
         assertFalse(Thread.currentThread().isInterrupted(), "Interrupted flag should not be set for normal sleep");
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = { -1, -999_999, -1_000_001 })
+    void testSleepQuietlyRejectsNegativeDuration(final long nanos) {
+        assertIllegalArgumentException(() -> ThreadUtils.sleepQuietly(Duration.ofNanos(nanos)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = { -1, -999_999, -1_000_001 })
+    void testSleepRejectsNegativeDuration(final long nanos) {
+        assertIllegalArgumentException(() -> ThreadUtils.sleep(Duration.ofNanos(nanos)));
     }
 
     @Test

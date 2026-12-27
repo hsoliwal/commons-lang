@@ -357,6 +357,14 @@ class FastDateParserTest extends AbstractLangTest {
     }
 
     @Test
+    @DefaultLocale(language = "fr", country = "FR")
+    void testConstructorNullLocale() throws ParseException {
+        final FastDateParser parser = new FastDateParser("dd MMMM yyyy", TimeZones.GMT, null);
+        assertEquals(Locale.FRANCE, parser.getLocale());
+        assertEquals(new Date(0), parser.parse("01 janvier 1970"));
+    }
+
+    @Test
     void testDayNumberOfWeek() throws ParseException {
         final DateParser parser = getInstance("u");
         final Calendar calendar = Calendar.getInstance();
@@ -554,6 +562,50 @@ class FastDateParserTest extends AbstractLangTest {
 
         cal.set(1000, Calendar.JANUARY, 1);
         assertEquals(cal.getTime(), parser.parse("01.01.1000"));
+    }
+
+    @ParameterizedTest
+    @MethodSource(DATE_PARSER_PARAMETERS)
+    void testParseCalendarDefersValidation(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider) {
+        final String[][] cases = {
+            { "yyyy-MM-dd", "2021-13-01" },
+            { "yyyy-MM-dd", "2021-02-30" },
+            { "yyyy-MM-dd HH:mm", "2021-01-01 25:00" },
+            { "yyyy-MM-dd HH:mm", "2021-01-01 12:99" }
+        };
+        for (final String[] testCase : cases) {
+            final DateParser parser = getInstance(dpProvider, testCase[0], TimeZones.GMT, Locale.US);
+            final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
+            calendar.clear();
+            calendar.setLenient(false);
+            final ParsePosition pos = new ParsePosition(0);
+            final String input = testCase[1];
+            assertTrue(parser.parse(input, pos, calendar), input);
+            assertEquals(input.length(), pos.getIndex(), input);
+            assertEquals(-1, pos.getErrorIndex(), input);
+            assertThrows(IllegalArgumentException.class, calendar::getTime, input);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource(DATE_PARSER_PARAMETERS)
+    void testParseCalendarValidatesWeekDate(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider) {
+        final String[][] cases = {
+            { "YYYY-ww", "2021-60" },
+            { "YYYY-'W'ww-u", "2021-W01-0" },
+            // Applying a valid week date also validates the time-of-day fields.
+            { "YYYY-'W'ww-u HH:mm", "2021-W01-1 25:00" },
+            { "YYYY-'W'ww-u HH:mm", "2021-W01-1 12:99" }
+        };
+        for (final String[] testCase : cases) {
+            final DateParser parser = getInstance(dpProvider, testCase[0], TimeZones.GMT, Locale.US);
+            final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
+            calendar.clear();
+            calendar.setLenient(false);
+            final ParsePosition pos = new ParsePosition(0);
+            final String input = testCase[1];
+            assertThrows(IllegalArgumentException.class, () -> parser.parse(input, pos, calendar), input);
+        }
     }
 
     @ParameterizedTest

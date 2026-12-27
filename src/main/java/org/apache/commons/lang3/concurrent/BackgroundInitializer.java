@@ -31,8 +31,8 @@ import org.apache.commons.lang3.function.FailableSupplier;
  *
  * <p>
  * Applications often have to do some expensive initialization steps when they
- * are started, e.g. constructing a connection to a database, reading a
- * configuration file, etc. Doing these things in parallel can enhance
+ * are started, for example, constructing a connection to a database, reading a
+ * configuration file, and so on. Doing these things in parallel can enhance
  * performance as the CPU load can be improved. However, when access to the
  * resources initialized in a background thread is actually required,
  * synchronization has to be performed to ensure that their initialization is
@@ -78,7 +78,7 @@ import org.apache.commons.lang3.function.FailableSupplier;
  * The methods provided by {@link BackgroundInitializer} provide for minimal
  * interaction with the wrapped {@link Future} object. It is also possible to
  * obtain the {@link Future} object directly. Then the enhanced functionality
- * offered by {@link Future} can be used, e.g. to check whether the background
+ * offered by {@link Future} can be used, for example, to check whether the background
  * operation is complete or to cancel the operation.
  * </p>
  *
@@ -330,11 +330,19 @@ public class BackgroundInitializer<T> extends AbstractConcurrentInitializer<T, E
     }
 
     /**
-     * Tests whether this instance is initialized. Once initialized, always returns true.
-     * If initialization failed then the failure will be cached and this will never return
-     * true.
+     * Tests whether initialization has completed successfully.
      *
-     * @return true if initialization completed successfully, otherwise false.
+     * <p>
+     * Returns {@code false} if initialization has not started, is still running, failed, or was canceled.
+     * </p>
+     *
+     * <p>
+     * This method retrieves the result of the completed {@link Future} to check for failure. Depending on the future implementation, this retrieval may throw
+     * {@link InterruptedException} even if the result is already available. In that case, this method returns {@code false} and preserves the calling thread's
+     * interrupt status. Consequently, a call can return {@code false} even after a previous call returned {@code true}.
+     * </p>
+     *
+     * @return {@code true} if initialization completed successfully and its result could be retrieved, otherwise {@code false}.
      * @since 3.14.0
      */
     @Override
@@ -345,7 +353,10 @@ public class BackgroundInitializer<T> extends AbstractConcurrentInitializer<T, E
         try {
             future.get();
             return true;
-        } catch (CancellationException | ExecutionException | InterruptedException e) {
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (CancellationException | ExecutionException e) {
             return false;
         }
     }

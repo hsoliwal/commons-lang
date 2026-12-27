@@ -406,7 +406,8 @@ public class DurationFormatUtils {
      * The format used is the ISO 8601 period format.
      * </p>
      * <p>
-     * This method formats durations using the days and lower fields of the ISO format pattern, such as P7D6TH5M4.321S.
+     * This method formats durations using the days and lower fields of the ISO format pattern, with zero years and months, such as
+     * P0Y0M7DT6H5M4.321S.
      * </p>
      *
      * @param durationMillis The duration to format.
@@ -729,10 +730,10 @@ public class DurationFormatUtils {
                 buffer = null;
             }
         }
-        if (inLiteral) { // i.e. we have not found the end of the literal
+        if (inLiteral) { // The quoted literal is not closed.
             throw new IllegalArgumentException("Unmatched quote in format: " + format);
         }
-        if (inOptional) { // i.e. we have not found the end of the literal
+        if (inOptional) { // The optional block is not closed.
             throw new IllegalArgumentException("Unmatched optional in format: " + format);
         }
         return list.toArray(Token.EMPTY_ARRAY);

@@ -17,23 +17,22 @@
 package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
-import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 /**
  * Assists in implementing {@link Diffable#diff(Object)} methods.
  *
  * <p>
- * All non-static, non-transient fields (including inherited fields) of the objects to diff are discovered using reflection and compared for differences.
+ * By default, this builder compares non-static, non-transient fields, including inherited fields. With forced access disabled, it compares only public
+ * fields readable under normal Java access checks.
+ * </p>
+ *
+ * <p>
+ * See {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} to learn how to override the {@code "AbstractReflection.forceAccessible"} system property
+ * when comparing inaccessible fields.
  * </p>
  *
  * <p>
@@ -76,7 +75,7 @@ import org.apache.commons.lang3.tuple.Pair;
  * @see DiffResult
  * @see ToStringStyle
  * @see DiffBuilder
- * @see AbstractBuilder#setForceAccessible(boolean)
+ * @see AbstractReflection.AbstractBuilder#setForceAccessible(boolean)
  * @since 3.6
  */
 public class ReflectionDiffBuilder<T> extends AbstractReflection implements Builder<DiffResult<T>> {
@@ -138,9 +137,9 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     /**
-     * A registry of objects to detect cyclical object references, avoid infinite loops, and stack overflows.
+     * Detects repeated object pairs in either order on the current thread's {@link #build()} path.
      */
-    private static final ThreadLocal<Set<Pair<IDKey, IDKey>>> REGISTRY = ThreadLocal.withInitial(HashSet::new);
+    private static final CycleGuard.ForPairs CYCLE_GUARD = CycleGuard.ofPairs();
 
     /**
      * Constructs a new {@link Builder}.
@@ -154,62 +153,16 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     /**
-     * Gets the registry of object pairs being traversed by the reflection
-     * methods in the current thread.
+     * Gets the cycle guard of this class, for tests.
      *
-     * @return Set the registry of objects being traversed
+     * @return the cycle guard of this class.
      */
-    static Set<Pair<IDKey, IDKey>> getRegistry() {
-        return REGISTRY.get();
-    }
-
-    /**
-     * Tests whether the registry contains the given object pair.
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * Objects might be swapped therefore a check is needed if the object pair
-     * is registered in the given or swapped order.
-     * </p>
-     *
-     * @param lhs {@code this} object to lookup in registry
-     * @param rhs The other object to lookup on registry
-     * @return boolean {@code true} if the registry contains the given object.
-     */
-    static boolean isRegistered(final Object lhs, final Object rhs) {
-        return isRegistered(lhs, rhs, getRegistry());
-    }
-
-    /**
-     * Registers the given object pair.
-     * Used by the reflection methods to avoid infinite loops.
-     *
-     * @param lhs {@code this} object to register
-     * @param rhs the other object to register
-     */
-    static void register(final Object lhs, final Object rhs) {
-        register(lhs, rhs, getRegistry());
+    static CycleGuard.ForPairs getCycleGuard() {
+        return CYCLE_GUARD;
     }
 
     private static String[] toExcludeFieldNames(final String[] excludeFieldNames) {
-        if (excludeFieldNames == null) {
-            return ArrayUtils.EMPTY_STRING_ARRAY;
-        }
-        // clone and remove nulls
-        return ArraySorter.sort(ReflectionToStringBuilder.toNoNullStringArray(excludeFieldNames));
-    }
-
-    /**
-     * Unregisters the given object pair.
-     *
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * </p>
-     *
-     * @param lhs {@code this} object to unregister
-     * @param rhs the other object to unregister
-     */
-    static void unregister(final Object lhs, final Object rhs) {
-        unregister(lhs, rhs, getRegistry(), REGISTRY);
+        return ArrayUtils.nullToEmpty(toSortedFieldNames(excludeFieldNames));
     }
 
     private final DiffBuilder<T> diffBuilder;
@@ -232,17 +185,6 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     /**
-     * Constructs a new instance.
-     *
-     * @param diffBuilder A non-null DiffBuilder.
-     * @param excludeFieldNames A non-null String array.
-     * @throws NullPointerException Thrown on null input.
-     */
-    private ReflectionDiffBuilder(final DiffBuilder<T> diffBuilder, final String[] excludeFieldNames) {
-        this(ReflectionDiffBuilder.<T>builder().setDiffBuilder(diffBuilder).setExcludeFieldNames(excludeFieldNames));
-    }
-
-    /**
      * Constructs a builder for the specified objects with the specified style.
      *
      * <p>
@@ -253,39 +195,30 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
      * @param left  {@code this} object.
      * @param right The object to diff against.
      * @param style The style will use when outputting the objects, {@code null} uses the default
-     * @throws IllegalArgumentException Thrown if {@code left} or {@code right} is {@code null}.
+     * @throws NullPointerException Thrown if {@code left} or {@code right} is {@code null}.
      * @deprecated Use {@link Builder}.
      */
     @Deprecated
     public ReflectionDiffBuilder(final T left, final T right, final ToStringStyle style) {
-        this(DiffBuilder.<T>builder().setLeft(left).setRight(right).setStyle(style).build(), ArrayUtils.EMPTY_STRING_ARRAY);
+        this(ReflectionDiffBuilder.<T>builder()
+                .setDiffBuilder(DiffBuilder.<T>builder().setLeft(left).setRight(right).setStyle(style).build()));
     }
 
     private boolean accept(final Field field) {
-        if (field.getName().indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) != -1 || Modifier.isTransient(field.getModifiers())
-                || Modifier.isStatic(field.getModifiers()) || Arrays.binarySearch(excludeFieldNames, field.getName()) >= 0) {
-            // Rejected.
-            return false;
-        }
-        return !field.isAnnotationPresent(DiffExclude.class);
+        return acceptField(field, false) && !containsFieldName(excludeFieldNames, field) && !field.isAnnotationPresent(DiffExclude.class);
     }
 
     /**
-     * Appends fields using reflection.
+     * Appends differences for the fields of the left object's class and its superclasses.
      *
-     * @throws SecurityException Thrown if an underlying accessible object's method denies the request.
-     * @see SecurityManager#checkPermission
+     * @param left the left object.
+     * @param right the right object.
      */
-    private void appendFields(final Class<?> clazz) {
-        for (final Field field : FieldUtils.getAllFields(clazz)) {
-            if (accept(field)) {
-                try {
-                    if (setAccessible(field)) {
-                        diffBuilder.append(field.getName(), Reflection.getUnchecked(field, getLeft()), Reflection.getUnchecked(field, getRight()));
-                    }
-                } catch (final RuntimeException e) {
-                    // Ignored as per AccessibleObject / SecurityManager / InaccessibleObjectException
-                }
+    private void appendFields(final T left, final T right) {
+        final Reflection values = new Reflection();
+        for (final Field field : FieldUtils.getAllFields(left.getClass())) {
+            if (accept(field) && values.read(this, field, left, right)) {
+                diffBuilder.append(field.getName(), values.left, values.right);
             }
         }
     }
@@ -293,20 +226,42 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     /**
      * {@inheritDoc}
      *
-     * @throws SecurityException Thrown if an underlying accessible object's method denies the request.
-     * @see SecurityManager#checkPermission
+     * <p>
+     * Skips reflection if the objects are identical or the supplied {@link DiffBuilder} has already determined that they are equal.
+     * </p>
+     *
+     * <p>
+     * Skips fields that cannot be accessed with the configured setting. Exceptions thrown while reading or comparing accessible fields propagate to the
+     * caller. If the comparison fails, the supplied {@link DiffBuilder} retains only the differences it held before this call.
+     * </p>
+     *
+     * @throws SecurityException Thrown if access to the list of declared fields is denied.
+     * @throws IllegalArgumentException Thrown if a field of the left object cannot be read from the right object.
      */
     @Override
     public DiffResult<T> build() {
-        if (getLeft() == getRight() || isRegistered(getLeft(), getRight())) {
+        final T left = diffBuilder.getLeft();
+        final T right = diffBuilder.getRight();
+        if (left == right || diffBuilder.isTriviallyEqual()) {
             return diffBuilder.build();
         }
-        try {
-            register(getLeft(), getRight());
-            appendFields(getLeft().getClass());
+        final int initialSize = diffBuilder.getNumberOfDiffs();
+        final Object[] path = CYCLE_GUARD.path();
+        final int level = CYCLE_GUARD.enter(path, left, right);
+        if (level == CycleGuard.CYCLE) {
             return diffBuilder.build();
+        }
+        boolean completed = false;
+        try {
+            appendFields(left, right);
+            final DiffResult<T> result = diffBuilder.build();
+            completed = true;
+            return result;
         } finally {
-            unregister(getLeft(), getRight());
+            CYCLE_GUARD.exit(path, level, left, right);
+            if (!completed) {
+                diffBuilder.removeDiffsFrom(initialSize);
+            }
         }
     }
 
@@ -318,14 +273,6 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
      */
     public String[] getExcludeFieldNames() {
         return excludeFieldNames.clone();
-    }
-
-    private T getLeft() {
-        return diffBuilder.getLeft();
-    }
-
-    private T getRight() {
-        return diffBuilder.getRight();
     }
 
     /**
@@ -340,6 +287,19 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     public ReflectionDiffBuilder<T> setExcludeFieldNames(final String... excludeFieldNames) {
         this.excludeFieldNames = toExcludeFieldNames(excludeFieldNames);
         return this;
+    }
+
+    @Override
+    boolean trySetAccessible(final Field field) {
+        try {
+            return super.trySetAccessible(field);
+        } catch (final RuntimeException ex) {
+            // Java 8 has no InaccessibleObjectException.
+            if (ex instanceof SecurityException || "java.lang.reflect.InaccessibleObjectException".equals(ex.getClass().getName())) {
+                return false;
+            }
+            throw ex;
+        }
     }
 
 }

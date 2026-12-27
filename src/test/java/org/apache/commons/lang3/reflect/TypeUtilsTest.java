@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Insets;
 import java.io.Serializable;
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
@@ -68,6 +69,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Test fixture for https://issues.apache.org/jira/browse/LANG-1524
@@ -231,6 +233,21 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         private static final long serialVersionUID = 1L;
     }
 
+    private static class Bound<T extends List<? extends Comparable<?>>> {
+    }
+
+    /**
+     * Declares a wildcard lower bound for testing chained type variable assignments.
+     */
+    private static class ChainedLowerBound<T, U, V extends List<? super T>> {
+    }
+
+    /**
+     * Declares a wildcard upper bound for testing chained type variable assignments.
+     */
+    private static class ChainedUpperBound<T, U, V extends List<? extends T>> {
+    }
+
     private static class ClassWildcardTypes<T extends List, U, V extends List<String>, W extends U> {
         Class<ArrayValues<String>> arrayValues;
         Class<ArrayValues<U>> variableArrayValues;
@@ -376,6 +393,24 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         private static final long serialVersionUID = 1L;
     }
 
+    /**
+     * Declares a wildcard lower bound that depends on another type parameter.
+     */
+    private static class LowerBound<K, V extends List<? super List<K>>> {
+    }
+
+    /**
+     * Declares a map bound with an array of {@code T} as the key and {@code T} as the value.
+     */
+    private static class MapArrayKeyBound<T, V extends Map<T[], T>> {
+    }
+
+    /**
+     * Declares a map bound with a list of {@code T} as the key and {@code T} as the value.
+     */
+    private static class MapListKeyBound<T, V extends Map<List<T>, T>> {
+    }
+
     interface MyComparator<T> {
     }
 
@@ -448,6 +483,14 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     private static class RawTestImpl extends TestImpl {
+    }
+
+    /**
+     * Declares a wildcard bound that refers to a static nested class.
+     */
+    private static class StaticBound<T extends List<? extends StaticBound.Box<?>>> {
+        static class Box<E> {
+        }
     }
 
     public class Tester implements This<String, B> {
@@ -593,6 +636,45 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(array, TypeUtils.genericArrayType(otherList)),
                 Arguments.of(jdkArray, array),
                 Arguments.of(array, jdkArray));
+    }
+
+    /**
+     * Supplies map candidates with the required array or list key type and an incompatible {@code String} value type.
+     *
+     * @return The parameterized types with an external type variable.
+     */
+    static Stream<ParameterizedType> testTypesSatisfyVariablesBoundWithExternalTypeVariable() {
+        final TypeVariable<?> x = DependentBounds.class.getTypeParameters()[0];
+        final Type arrayMap = TypeUtils.parameterize(Map.class, TypeUtils.genericArrayType(x), String.class);
+        final Type listMap = TypeUtils.parameterize(Map.class, TypeUtils.parameterize(List.class, x), String.class);
+        return Stream.of(
+                TypeUtils.parameterize(MapArrayKeyBound.class, x, arrayMap),
+                TypeUtils.parameterize(MapListKeyBound.class, x, listMap));
+    }
+
+    /**
+     * Supplies map bounds and their key types after substituting {@code String} for {@code T}.
+     *
+     * @return The declarations and their substituted key types.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesBoundWithMappedTypeVariable() {
+        return Stream.of(
+                Arguments.of(MapArrayKeyBound.class, String[].class),
+                Arguments.of(MapListKeyBound.class, TypeUtils.parameterize(List.class, String.class)));
+    }
+
+    /**
+     * Supplies candidates that use the required map key type as the value type as well.
+     *
+     * @return The parameterized types with {@code K} declared by {@link Map}.
+     */
+    static Stream<ParameterizedType> testTypesSatisfyVariablesBoundWithMapTypeVariable() {
+        final TypeVariable<?> k = Map.class.getTypeParameters()[0];
+        final Type arrayOfK = TypeUtils.genericArrayType(k);
+        final Type listOfK = TypeUtils.parameterize(List.class, k);
+        return Stream.of(
+                TypeUtils.parameterize(MapArrayKeyBound.class, k, TypeUtils.parameterize(Map.class, arrayOfK, arrayOfK)),
+                TypeUtils.parameterize(MapListKeyBound.class, k, TypeUtils.parameterize(Map.class, listOfK, listOfK)));
     }
 
     static Stream<Type> testTypeToString() {
@@ -1730,6 +1812,25 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertTrue(TypeUtils.isAssignable(superStringListType, superStringListType));
     }
 
+    /**
+     * Tests that a primitive array matches the synthetic array type built from its component type.
+     *
+     * <p>
+     * The Java reflection API represents primitive array types as {@link Class} instances. Commons Lang also supports the synthetic {@link GenericArrayType}
+     * created by {@link TypeUtils#genericArrayType(Type)} from a primitive component type.
+     * </p>
+     *
+     * @param componentType The primitive component type.
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { boolean.class, byte.class, char.class, short.class, int.class, long.class, float.class, double.class })
+    void testIsAssignablePrimitiveArrayToSameGenericArrayType(final Class<?> componentType) {
+        final Object array = Array.newInstance(componentType, 0);
+        final GenericArrayType type = TypeUtils.genericArrayType(componentType);
+        assertTrue(TypeUtils.isAssignable(array.getClass(), type));
+        assertTrue(TypeUtils.isInstance(array, type));
+    }
+
     @Test
     void testIsAssignableWildcardWithEquivalentUpperBounds() {
         final Type first = TypeUtils.parameterize(List.class, String.class);
@@ -2077,6 +2178,145 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertNullPointerException(() -> TypeUtils.typesSatisfyVariables(null));
     }
 
+    /**
+     * Tests that an externally declared type variable retains its identity when substituted into a bound.
+     *
+     * <p>
+     * Let {@code X} denote the first type variable of {@link DependentBounds}, bounded by {@link Number}. The assignment map binds {@code T} to {@code X}
+     * without a separate entry for {@code X}. Under <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5</a>,
+     * the type argument for {@code V} must be a subtype of its substituted bound, either {@code Map<X[], X>} or {@code Map<List<X>, X>}.
+     * </p>
+     *
+     * <p>
+     * For these parameterizations of {@link Map}, <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2</a>
+     * requires each type argument of the bound to contain the corresponding argument of the candidate. The key types match, but under
+     * <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1</a>, {@code X} does not contain {@code String}.
+     * Both candidates therefore fail the bound check.
+     * </p>
+     *
+     * <p>
+     * In the equivalent Java example below, the compiler accepts the first two field declarations and rejects the last two, which this test checks.
+     * </p>
+     *
+     * <pre>{@code
+     * import java.util.List;
+     * import java.util.Map;
+     *
+     * class Example<X extends Number> {
+     *     static class MapListKeyBound<T, V extends Map<List<T>, T>> {}
+     *     static class MapArrayKeyBound<T, V extends Map<T[], T>> {}
+     *
+     *     MapListKeyBound<X, Map<List<X>, X>> validList;
+     *     MapArrayKeyBound<X, Map<X[], X>> validArray;
+     *
+     *     MapListKeyBound<X, Map<List<X>, String>> invalidList;
+     *     MapArrayKeyBound<X, Map<X[], String>> invalidArray;
+     * }
+     * }</pre>
+     *
+     * @param type The parameterized type whose arguments are checked.
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesBoundWithExternalTypeVariable(final ParameterizedType type) {
+        assertFalse(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+    }
+
+    /**
+     * Tests that a type variable in a mapped type retains its identity during simultaneous substitution (JLS Section 4.5).
+     *
+     * <p>
+     * Substituting {@code String} for {@code T} in the bound of {@code V} requires a map with {@code String} values.
+     * The candidate map has the required key type, but its value type remains the unbounded variable {@code T}.
+     * </p>
+     *
+     * @param declaration The class declaring the map bound.
+     * @param keyType The key type required by the substituted bound.
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesBoundWithMappedTypeVariable(final Class<?> declaration, final Type keyType) {
+        final TypeVariable<?>[] variables = declaration.getTypeParameters();
+        final Map<TypeVariable<?>, Type> typeVarAssigns = new HashMap<>();
+        typeVarAssigns.put(variables[0], String.class);
+        typeVarAssigns.put(variables[1], TypeUtils.parameterize(Map.class, keyType, variables[0]));
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+    }
+
+    /**
+     * Tests that resolving a map's key type preserves {@code K} as the required value type.
+     *
+     * <p>
+     * Here {@code K} is the key type variable declared by {@link Map}. Under
+     * <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5</a>, the candidate for {@code V} must be a subtype of
+     * the bound obtained by substituting {@code K} for {@code T}, either {@code Map<K[], K>} or {@code Map<List<K>, K>}.
+     * </p>
+     *
+     * <p>
+     * For these parameterizations of {@link Map}, <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2</a>
+     * requires each type argument of the bound to contain the corresponding argument of the candidate. Both candidates repeat the key type as the
+     * value type. Under <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1</a>, {@code K} contains neither
+     * {@code K[]} nor {@code List<K>}, so both candidates fail the bound check.
+     * </p>
+     *
+     * @param type The parameterized type whose arguments are checked.
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesBoundWithMapTypeVariable(final ParameterizedType type) {
+        assertFalse(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+    }
+
+    /**
+     * Tests that {@code Box<String>} satisfies {@code Box<?>} independently of the enclosing class's type parameter.
+     */
+    @Test
+    void testTypesSatisfyVariablesBoundWithStaticNestedClass() {
+        final TypeVariable<?> variable = StaticBound.class.getTypeParameters()[0];
+        final Type box = TypeUtils.parameterize(StaticBound.Box.class, String.class);
+        final Type boxes = TypeUtils.parameterize(List.class, box);
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, boxes)));
+    }
+
+    /**
+     * Tests that type variable assignments are substituted simultaneously in a wildcard bound, as specified by JLS Section 4.5.
+     *
+     * <p>
+     * When {@code T} maps to {@code U} and {@code U} maps to {@code String}, substituting {@code T} yields {@code U}.
+     * The substituted {@code U} remains an unbounded type variable because substitutions are simultaneous.
+     * Therefore, {@code List<String>} satisfies neither {@code List<? extends U>} nor {@code List<? super U>}.
+     * </p>
+     *
+     * @param declaration The class declaring the wildcard bound.
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { ChainedLowerBound.class, ChainedUpperBound.class })
+    void testTypesSatisfyVariablesChainedWildcardBound(final Class<?> declaration) {
+        final TypeVariable<?>[] variables = declaration.getTypeParameters();
+        final Map<TypeVariable<?>, Type> typeVarAssigns = new HashMap<>();
+        typeVarAssigns.put(variables[0], variables[1]);
+        typeVarAssigns.put(variables[1], String.class);
+        typeVarAssigns.put(variables[2], TypeUtils.parameterize(List.class, String.class));
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+    }
+
+    /**
+     * Tests that {@code List<List<String>>} satisfies {@code List<? super List<K>>} when {@code K} is {@code String}.
+     */
+    @Test
+    void testTypesSatisfyVariablesDependentLowerBound() {
+        final Type lists = TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, String.class));
+        final ParameterizedType valid = TypeUtils.parameterize(LowerBound.class, String.class, lists);
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(valid)));
+    }
+
+    @Test
+    void testTypesSatisfyVariablesNestedWildcard() {
+        final TypeVariable<?> variable = Bound.class.getTypeParameters()[0];
+        final Type strings = TypeUtils.parameterize(List.class, String.class);
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, strings)));
+    }
+
     @ParameterizedTest
     @MethodSource
     void testTypeToString(final Type type) {
@@ -2379,5 +2619,4 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertTrue(TypeUtils.equals(t, TypeUtils.wrap(t).getType()));
         assertEquals(String.class, TypeUtils.wrap(String.class).getType());
     }
-
 }

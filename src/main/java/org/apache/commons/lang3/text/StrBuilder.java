@@ -78,7 +78,7 @@ import org.apache.commons.lang3.builder.Builder;
  * </p>
  *
  * @since 2.2
- * @deprecated As of <a href="https://commons.apache.org/proper/commons-lang/changes-report.html#a3.6">3.6</a>, use Apache Commons Text
+ * @deprecated As of <a href="https://commons.apache.org/proper/commons-lang/changes.html#a3.6">3.6</a>, use Apache Commons Text
  * <a href="https://commons.apache.org/proper/commons-text/javadocs/api-release/org/apache/commons/text/TextStringBuilder.html">
  * TextStringBuilder</a>.
  */
@@ -162,10 +162,20 @@ public class StrBuilder implements CharSequence, Appendable, Serializable, Build
             pos = mark;
         }
 
-        /** {@inheritDoc} */
+        /**
+         * Skips up to the requested number of characters.
+         *
+         * <p>
+         * If the requested number is negative, this method returns zero without changing the reader's position.
+         * </p>
+         *
+         * @param n the number of characters to skip.
+         * @return the number of characters actually skipped.
+         */
         @Override
         public long skip(long n) {
-            if (pos + n > size()) {
+            // Compare against the remaining length to avoid overflowing pos + n.
+            if (n > size() - pos) {
                 n = size() - pos;
             }
             if (n < 0) {
@@ -1487,7 +1497,8 @@ public class StrBuilder implements CharSequence, Appendable, Serializable, Build
      * all operations with the builder and the reader in one thread.
      * </p>
      * <p>
-     * The returned reader supports marking, and ignores the flush method.
+     * The returned reader supports marking. Closing the returned reader has no effect.
+     * Skipping a negative number of characters returns zero without changing the reader's position.
      * </p>
      *
      * @return A reader that reads from this builder.
@@ -1901,7 +1912,7 @@ public class StrBuilder implements CharSequence, Appendable, Serializable, Build
         if (this == other) {
             return true;
         }
-        if (this.size != other.size) {
+        if (other == null || this.size != other.size) {
             return false;
         }
         final char[] thisBuf = this.buffer;

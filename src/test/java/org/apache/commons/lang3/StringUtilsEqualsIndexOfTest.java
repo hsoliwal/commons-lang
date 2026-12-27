@@ -375,7 +375,7 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         assertEquals(2, StringUtils.indexOf("aabaabaa", "b", -1));
         assertEquals(2, StringUtils.indexOf("aabaabaa", "", 2));
 
-        // Test that startIndex works correctly, i.e. cannot match before startIndex
+        // Test that startIndex works correctly: a match cannot occur before startIndex.
         assertEquals(7, StringUtils.indexOf("12345678", "8", 5));
         assertEquals(7, StringUtils.indexOf("12345678", "8", 6));
         assertEquals(7, StringUtils.indexOf("12345678", "8", 7)); // 7 is last index
@@ -715,7 +715,7 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         assertEquals(0, StringUtils.lastIndexOf("aabaabaa", "a", 0));
         assertEquals(-1, StringUtils.lastIndexOf("aabaabaa", "a", -1));
 
-        // Test that fromIndex works correctly, i.e. cannot match after fromIndex
+        // Test that fromIndex works correctly: a match cannot occur after fromIndex.
         assertEquals(7, StringUtils.lastIndexOf("12345678", "8", 9));
         assertEquals(7, StringUtils.lastIndexOf("12345678", "8", 8));
         assertEquals(7, StringUtils.lastIndexOf("12345678", "8", 7)); // 7 is last index
@@ -810,6 +810,22 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
     }
 
     @Test
+    void testLastOrdinalIndexOfTailRecipe() {
+        final String str = "l1\nl2\nl3\nl4\nl5";
+        assertEquals("l5", str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 1) + 1));
+        assertEquals("l4\nl5", str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 2) + 1));
+        assertEquals("l3\nl4\nl5", str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 3) + 1));
+        assertEquals("l2\nl3\nl4\nl5", str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 4) + 1));
+        assertEquals(str, str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 5) + 1));
+        assertEquals(str, str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 6) + 1));
+
+        final String singleLine = "l1";
+        assertEquals(singleLine, singleLine.substring(StringUtils.lastOrdinalIndexOf(singleLine, "\n", 1) + 1));
+        final String empty = "";
+        assertEquals(empty, empty.substring(StringUtils.lastOrdinalIndexOf(empty, "\n", 1) + 1));
+    }
+
+    @Test
     void testOrdinalIndexOf() {
         assertEquals(-1, StringUtils.ordinalIndexOf(null, null, Integer.MIN_VALUE));
         assertEquals(-1, StringUtils.ordinalIndexOf("", null, Integer.MIN_VALUE));
@@ -887,5 +903,17 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         assertEquals(2, StringUtils.ordinalIndexOf("abababab", "abab", 2));
         assertEquals(4, StringUtils.ordinalIndexOf("abababab", "abab", 3));
         assertEquals(-1, StringUtils.ordinalIndexOf("abababab", "abab", 4));
+    }
+
+    @Test
+    void testOrdinalIndexOfHeadRecipe() {
+        final String str = "l1\nl2\nl3\nl4\nl5";
+        assertEquals("l1", str.substring(0, StringUtils.ordinalIndexOf(str, "\n", 1)));
+        assertEquals("l1\nl2", str.substring(0, StringUtils.ordinalIndexOf(str, "\n", 2)));
+        assertEquals("l1\nl2\nl3", str.substring(0, StringUtils.ordinalIndexOf(str, "\n", 3)));
+        assertEquals("l1\nl2\nl3\nl4", str.substring(0, StringUtils.ordinalIndexOf(str, "\n", 4)));
+
+        final String terminatedStr = str + "\n";
+        assertEquals(str, terminatedStr.substring(0, StringUtils.ordinalIndexOf(terminatedStr, "\n", 5)));
     }
 }

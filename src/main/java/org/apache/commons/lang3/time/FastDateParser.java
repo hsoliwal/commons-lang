@@ -1011,7 +1011,7 @@ public class FastDateParser implements DateParser, Serializable {
      *
      * @param pattern  non-null {@link java.text.SimpleDateFormat} compatible pattern
      * @param timeZone non-null time zone to use
-     * @param locale   non-null locale
+     * @param locale   The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      */
     protected FastDateParser(final String pattern, final TimeZone timeZone, final Locale locale) {
         this(pattern, timeZone, locale, null);
@@ -1022,7 +1022,7 @@ public class FastDateParser implements DateParser, Serializable {
      *
      * @param pattern      non-null {@link java.text.SimpleDateFormat} compatible pattern
      * @param timeZone     non-null time zone to use
-     * @param locale       locale, null maps to the default Locale.
+     * @param locale       The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      * @param centuryStart The start of the century for 2 digit year parsing
      * @since 3.5
      */
@@ -1153,9 +1153,9 @@ public class FastDateParser implements DateParser, Serializable {
             return getLocaleSpecificStrategy(Calendar.AM_PM, definingCalendar);
         case 'd':
             return DAY_OF_MONTH_STRATEGY;
-        case 'h': // Hour in am/pm (1-12), i.e. midday/midnight is 12, not 0
+        case 'h': // Hour on a 12-hour clock (1-12); noon and midnight are 12, not 0.
             return HOUR12_STRATEGY;
-        case 'k': // Hour in day (1-24), i.e. midnight is 24, not 0
+        case 'k': // Hour on a 24-hour clock (1-24); midnight is 24, not 0.
             return HOUR24_OF_DAY_STRATEGY;
         case 'm':
             return MINUTE_STRATEGY;
@@ -1277,15 +1277,9 @@ public class FastDateParser implements DateParser, Serializable {
     }
 
     /**
-     * Parses a formatted date string according to the format. Updates the Calendar with parsed fields. Upon success, the ParsePosition index is updated to
-     * indicate how much of the source text was consumed. Not all source text needs to be consumed. Upon parse failure, ParsePosition error index is updated to
-     * the offset of the source text which does not match the supplied format.
+     * {@inheritDoc}
      *
-     * @param source   The text to parse.
-     * @param pos      On input, the position in the source to start parsing, on output, updated position.
-     * @param calendar The calendar into which to set parsed fields.
-     * @return true, if source has been parsed (pos parsePosition is updated); otherwise false (and pos errorIndex is updated)
-     * @throws IllegalArgumentException Thrown when Calendar has been set to be not lenient, and a parsed field is out of range.
+     * @throws IllegalArgumentException {@inheritDoc}
      */
     @Override
     public boolean parse(final String source, final ParsePosition pos, final Calendar calendar) {

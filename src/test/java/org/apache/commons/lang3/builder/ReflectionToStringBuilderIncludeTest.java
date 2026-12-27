@@ -17,17 +17,25 @@
 
 package org.apache.commons.lang3.builder;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+/**
+ * Tests field inclusion in {@link ReflectionToStringBuilder}.
+ */
 class ReflectionToStringBuilderIncludeTest extends AbstractBuilderTest {
 
     final class TestFeature {
@@ -53,107 +61,86 @@ class ReflectionToStringBuilderIncludeTest extends AbstractBuilderTest {
 
     private static final String SINGLE_FIELD_TO_SHOW = FIELDS[2];
 
-    private static final String SINGLE_FIELD_VALUE_TO_SHOW = VALUES[2];
-
     private static final String[] FIELDS_TO_SHOW = {FIELDS[0], FIELDS[3]};
 
-    private static final String[] FIELDS_VALUES_TO_SHOW = {VALUES[0], VALUES[3]};
+    /**
+     * Supplies filters that include all fields, a single field, or two fields.
+     *
+     * @return the input names and expected inclusions.
+     */
+    static Stream<Arguments> includeFieldNames() {
+        return fieldNameFilters(SINGLE_FIELD_TO_SHOW, FIELDS_TO_SHOW[0], FIELDS_TO_SHOW[1]);
+    }
+
+    private final TestFeature feature = new TestFeature();
+
+    /**
+     * Checks the fixture's identity and its expected field and value pairs in any order.
+     *
+     * @param actual the formatted object.
+     * @param includedFields the fields to include, or an empty array for all fields.
+     */
+    private void assertIncludedFields(final String actual, final String... includedFields) {
+        final String[] expectedFields = includedFields.length == 0 ? FIELDS : includedFields;
+        final String[] entries = assertFieldEntries(feature, actual, expectedFields.length);
+        for (int i = 0; i < FIELDS.length; i++) {
+            final String field = FIELDS[i];
+            if (ArrayUtils.contains(expectedFields, field)) {
+                final String entry = field + "=" + accessibleString(VALUES[i]);
+                assertTrue(ArrayUtils.contains(entries, entry), () -> entry + " in " + actual);
+            }
+        }
+    }
 
     @Test
     void test_toStringDefaultBehavior() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(feature);
         final String toString = builder.toString();
-        validateAllFieldsPresent(toString);
+        assertIncludedFields(toString, FIELDS);
     }
 
-    @Test
-    void test_toStringInclude() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), SINGLE_FIELD_TO_SHOW);
-        validateIncludeFieldsPresent(toString, new String[]{ SINGLE_FIELD_TO_SHOW }, new String[]{ SINGLE_FIELD_VALUE_TO_SHOW });
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("includeFieldNames")
+    void test_toStringIncludeArray(final String[] names, final String[] includedFields) {
+        final String[] input = ArrayUtils.clone(names);
+        assertIncludedFields(ReflectionToStringBuilder.toStringInclude(feature, input), includedFields);
+        assertArrayEquals(names, input);
     }
 
-    @Test
-    void test_toStringIncludeArray() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), FIELDS_TO_SHOW);
-        validateIncludeFieldsPresent(toString, FIELDS_TO_SHOW, FIELDS_VALUES_TO_SHOW);
-    }
-
-    @Test
-    void test_toStringIncludeArrayWithNull() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), new String[]{null});
-        validateAllFieldsPresent(toString);
-    }
-
-    @Test
-    void test_toStringIncludeArrayWithNulls() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), null, null);
-        validateAllFieldsPresent(toString);
-    }
-
-    @Test
-    void test_toStringIncludeCollection() {
-        final List<String> includeList = new ArrayList<>();
-        includeList.add(SINGLE_FIELD_TO_SHOW);
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), includeList);
-        validateIncludeFieldsPresent(toString, new String[]{ SINGLE_FIELD_TO_SHOW }, new String[]{ SINGLE_FIELD_VALUE_TO_SHOW });
-    }
-
-    @Test
-    void test_toStringIncludeCollectionWithNull() {
-        final List<String> includeList = new ArrayList<>();
-        includeList.add(null);
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), includeList);
-        validateAllFieldsPresent(toString);
-    }
-
-    @Test
-    void test_toStringIncludeCollectionWithNulls() {
-        final List<String> includeList = new ArrayList<>();
-        includeList.add(null);
-        includeList.add(null);
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), includeList);
-        validateAllFieldsPresent(toString);
-    }
-
-    @Test
-    void test_toStringIncludeEmptyArray() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), ArrayUtils.EMPTY_STRING_ARRAY);
-        validateAllFieldsPresent(toString);
-    }
-
-    @Test
-    void test_toStringIncludeEmptyCollection() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), new ArrayList<>());
-        validateAllFieldsPresent(toString);
-    }
-
-    @Test
-    void test_toStringIncludeNullArray() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), (String[]) null);
-        validateAllFieldsPresent(toString);
-    }
-
-    @Test
-    void test_toStringIncludeNullArrayMultiplesValues() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), null, null, null, null);
-        validateAllFieldsPresent(toString);
-    }
-
-    @Test
-    void test_toStringIncludeNullCollection() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), (Collection<String>) null);
-        validateAllFieldsPresent(toString);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("includeFieldNames")
+    void test_toStringIncludeCollection(final String[] names, final String[] includedFields) {
+        final List<String> original = names == null ? null : Arrays.asList(names);
+        final List<String> input = original == null ? null : new ArrayList<>(original);
+        assertIncludedFields(ReflectionToStringBuilder.toStringInclude(feature, input), includedFields);
+        assertEquals(original, input);
     }
 
     @Test
     void test_toStringIncludeWithoutInformingFields() {
-        final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature());
-        validateAllFieldsPresent(toString);
+        final String toString = ReflectionToStringBuilder.toStringInclude(feature);
+        assertIncludedFields(toString, FIELDS);
+    }
+
+    @Test
+    void test_toStringLegacyCollectionWithNullToString() {
+        final List<?> legacyNames = Arrays.asList(new StringBuilder(SINGLE_FIELD_TO_SHOW), new Object() {
+            @Override
+            public String toString() {
+                return null;
+            }
+        });
+        @SuppressWarnings("unchecked")
+        final List<String> fieldNames = (List<String>) legacyNames;
+        assertEquals(ReflectionToStringBuilder.toStringInclude(feature, SINGLE_FIELD_TO_SHOW), ReflectionToStringBuilder.toStringInclude(feature, fieldNames));
+        assertEquals(ReflectionToStringBuilder.toStringExclude(feature, SINGLE_FIELD_TO_SHOW), ReflectionToStringBuilder.toStringExclude(feature, fieldNames));
+        final List<String> nullNameOnly = fieldNames.subList(1, 2);
+        assertIncludedFields(ReflectionToStringBuilder.toStringInclude(feature, nullNameOnly), FIELDS);
     }
 
     @Test
     void test_toStringSetIncludeAndExcludeWithIntersection() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(feature);
         builder.setExcludeFieldNames(FIELDS[1], FIELDS[4]);
         builder.setIncludeFieldNames(FIELDS[0], FIELDS[1]);
         assertThrows(IllegalStateException.class, () -> builder.toString());
@@ -161,16 +148,16 @@ class ReflectionToStringBuilderIncludeTest extends AbstractBuilderTest {
 
     @Test
     void test_toStringSetIncludeAndExcludeWithoutIntersection() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(feature);
         builder.setExcludeFieldNames(FIELDS[1], FIELDS[4]);
         builder.setIncludeFieldNames(FIELDS_TO_SHOW);
         final String toString = builder.toString();
-        validateIncludeFieldsPresent(toString, FIELDS_TO_SHOW, FIELDS_VALUES_TO_SHOW);
+        assertIncludedFields(toString, FIELDS_TO_SHOW);
     }
 
     @Test
     void test_toStringSetIncludeAndExcludeWithRandomFieldsWithIntersection() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(feature);
         builder.setExcludeFieldNames(FIELDS[1], "random1");
         builder.setIncludeFieldNames("random1");
         assertThrows(IllegalStateException.class, () -> builder.toString());
@@ -178,57 +165,28 @@ class ReflectionToStringBuilderIncludeTest extends AbstractBuilderTest {
 
     @Test
     void test_toStringSetIncludeAndExcludeWithRandomFieldsWithoutIntersection() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(feature);
         builder.setExcludeFieldNames(FIELDS[1], "random1");
-        builder.setIncludeFieldNames("random2", FIELDS[2]);
+        builder.setIncludeFieldNames("random2", SINGLE_FIELD_TO_SHOW);
         final String toString = builder.toString();
-        validateIncludeFieldsPresent(toString, new String[]{FIELDS[2]}, new String[]{VALUES[2]});
-    }
-
-    @Test
-    void test_toStringSetIncludeWithArrayWithMultipleNullFields() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
-        builder.setExcludeFieldNames(FIELDS[1], FIELDS[4]);
-        builder.setIncludeFieldNames(null, null, null);
-        final String toString = builder.toString();
-        validateIncludeFieldsPresent(toString, new String[]{FIELDS[0], FIELDS[2], FIELDS[3]}, new String[]{VALUES[0], VALUES[2], VALUES[3]});
+        assertIncludedFields(toString, SINGLE_FIELD_TO_SHOW);
     }
 
     @Test
     void test_toStringSetIncludeWithMultipleNullFields() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
+        validateClearingIncludeFields(null, null, null);
+    }
+
+    @Test
+    void test_toStringSetIncludeWithNullArray() {
+        validateClearingIncludeFields((String[]) null);
+    }
+
+    private void validateClearingIncludeFields(final String... fieldNames) {
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(feature);
         builder.setExcludeFieldNames(FIELDS[1], FIELDS[4]);
-        builder.setIncludeFieldNames(null, null, null);
-        final String toString = builder.toString();
-        validateIncludeFieldsPresent(toString, new String[]{FIELDS[0], FIELDS[2], FIELDS[3]}, new String[]{VALUES[0], VALUES[2], VALUES[3]});
-    }
-
-    private void validateAllFieldsPresent(final String toString) {
-        validateIncludeFieldsPresent(toString, FIELDS, VALUES);
-    }
-
-    private void validateIncludeFieldsPresent(final String toString, final String[] fieldsToShow, final String[] valuesToShow) {
-        for (final String includeField : fieldsToShow) {
-            assertTrue(toString.indexOf(includeField) > 0);
-        }
-
-        for (final String includeValue : valuesToShow) {
-            assertTrueIfAccessible(toString.indexOf(includeValue) > 0);
-        }
-
-        validateNonIncludeFieldsAbsent(toString, fieldsToShow, valuesToShow);
-    }
-
-    private void validateNonIncludeFieldsAbsent(final String toString, final String[] IncludeFields, final String[] IncludeFieldsValues) {
-        final String[] nonIncludeFields = ArrayUtils.removeElements(FIELDS.clone(), IncludeFields);
-        final String[] nonIncludeFieldsValues = ArrayUtils.removeElements(VALUES.clone(), IncludeFieldsValues);
-
-        for (final String nonIncludeField : nonIncludeFields) {
-            assertEquals(ArrayUtils.INDEX_NOT_FOUND, toString.indexOf(nonIncludeField));
-        }
-
-        for (final String nonIncludeValue : nonIncludeFieldsValues) {
-            assertEquals(ArrayUtils.INDEX_NOT_FOUND, toString.indexOf(nonIncludeValue));
-        }
+        builder.setIncludeFieldNames(FIELDS_TO_SHOW);
+        builder.setIncludeFieldNames(fieldNames);
+        assertIncludedFields(builder.toString(), FIELDS[0], FIELDS[2], FIELDS[3]);
     }
 }

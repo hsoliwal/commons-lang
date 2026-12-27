@@ -18,30 +18,19 @@ package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.util.Arrays;
-import java.util.Collections;
-
-import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests {@link SimpleToStringStyleTest}.
  */
-class SimpleToStringStyleTest extends AbstractLangTest {
+class SimpleToStringStyleTest extends AbstractDefaultStyleTest {
 
     private final Integer base = Integer.valueOf(5);
 
-    @BeforeEach
-    public void setUp() {
-        ToStringBuilder.setDefaultStyle(ToStringStyle.SIMPLE_STYLE);
-    }
-
-    @AfterEach
-    public void tearDown() {
-        ToStringBuilder.setDefaultStyle(ToStringStyle.DEFAULT_STYLE);
+    @Override
+    ToStringStyle getStyle() {
+        return ToStringStyle.SIMPLE_STYLE;
     }
 
     @Test
@@ -56,14 +45,7 @@ class SimpleToStringStyleTest extends AbstractLangTest {
 
     @Test
     void testArray() {
-        final Integer i3 = Integer.valueOf(3);
-        final Integer i4 = Integer.valueOf(4);
-        assertEquals("<size=0>", new ToStringBuilder(base).append("a", (Object) new Integer[0], false).toString());
-        assertEquals("{}", new ToStringBuilder(base).append("a", (Object) new Integer[0], true).toString());
-        assertEquals("<size=1>", new ToStringBuilder(base).append("a", (Object) new Integer[]{i3}, false).toString());
-        assertEquals("{3}", new ToStringBuilder(base).append("a", (Object) new Integer[]{i3}, true).toString());
-        assertEquals("<size=2>", new ToStringBuilder(base).append("a", (Object) new Integer[]{i3, i4}, false).toString());
-        assertEquals("{3,4}", new ToStringBuilder(base).append("a", (Object) new Integer[]{i3, i4}, true).toString());
+        assertArraySummaryAndDetail(base, "", "");
     }
 
     @Test
@@ -73,14 +55,7 @@ class SimpleToStringStyleTest extends AbstractLangTest {
 
     @Test
     void testCollection() {
-        final Integer i3 = Integer.valueOf(3);
-        final Integer i4 = Integer.valueOf(4);
-        assertEquals("<size=0>", new ToStringBuilder(base).append("a", Collections.emptyList(), false).toString());
-        assertEquals("[]", new ToStringBuilder(base).append("a", Collections.emptyList(), true).toString());
-        assertEquals("<size=1>", new ToStringBuilder(base).append("a", Collections.singletonList(i3), false).toString());
-        assertEquals("[3]", new ToStringBuilder(base).append("a", Collections.singletonList(i3), true).toString());
-        assertEquals("<size=2>", new ToStringBuilder(base).append("a", Arrays.asList(i3, i4), false).toString());
-        assertEquals("[3, 4]", new ToStringBuilder(base).append("a", Arrays.asList(i3, i4), true).toString());
+        assertCollectionSummaryAndDetail(base, "", "");
     }
 
     @Test
@@ -92,30 +67,17 @@ class SimpleToStringStyleTest extends AbstractLangTest {
 
     @Test
     void testLongArray() {
-        long[] array = {1, 2, -3, 4};
-        assertEquals("{1,2,-3,4}", new ToStringBuilder(base).append(array).toString());
-        assertEquals("{1,2,-3,4}", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals("<null>", new ToStringBuilder(base).append(array).toString());
-        assertEquals("<null>", new ToStringBuilder(base).append((Object) array).toString());
+        assertLongArray(base, "{1,2,-3,4}", "<null>");
     }
 
     @Test
     void testLongArrayArray() {
-        long[][] array = {{1, 2}, null, {5}};
-        assertEquals("{{1,2},<null>,{5}}", new ToStringBuilder(base).append(array).toString());
-        assertEquals("{{1,2},<null>,{5}}", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals("<null>", new ToStringBuilder(base).append(array).toString());
-        assertEquals("<null>", new ToStringBuilder(base).append((Object) array).toString());
+        assertNestedLongArray(base, "{{1,2},<null>,{5}}", "<null>");
     }
 
     @Test
     void testMap() {
-        assertEquals("<size=0>", new ToStringBuilder(base).append("a", Collections.emptyMap(), false).toString());
-        assertEquals("{}", new ToStringBuilder(base).append("a", Collections.emptyMap(), true).toString());
-        assertEquals("<size=1>", new ToStringBuilder(base).append("a", Collections.singletonMap("k", "v"), false).toString());
-        assertEquals("{k=v}", new ToStringBuilder(base).append("a", Collections.singletonMap("k", "v"), true).toString());
+        assertMapSummaryAndDetail(base, "", "");
     }
 
     @Test
@@ -132,21 +94,13 @@ class SimpleToStringStyleTest extends AbstractLangTest {
 
     @Test
     void testObjectArray() {
-        Object[] array = {null, base, new int[] {3, 6}};
-        assertEquals("{<null>,5,{3,6}}", new ToStringBuilder(base).append(array).toString());
-        assertEquals("{<null>,5,{3,6}}", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals("<null>", new ToStringBuilder(base).append(array).toString());
-        assertEquals("<null>", new ToStringBuilder(base).append((Object) array).toString());
+        assertObjectArray(base, "{<null>,5,{3,6}}", "<null>");
     }
 
     @Test
     void testPerson() {
-        final Person p = new Person();
-        p.name = "Jane Q. Public";
-        p.age = 47;
-        p.smoker = false;
-        assertEquals("Jane Q. Public,47,false", new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
+        final Person person = new Person("Jane Q. Public", 47, false);
+        assertEquals("Jane Q. Public,47,false", personBuilder(person).toString());
     }
 
 }

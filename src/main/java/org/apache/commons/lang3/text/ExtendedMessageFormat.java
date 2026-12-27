@@ -78,7 +78,7 @@ import org.apache.commons.lang3.Validate;
  * </ul>
  *
  * @since 2.4
- * @deprecated As of <a href="https://commons.apache.org/proper/commons-lang/changes-report.html#a3.6">3.6</a>, use Apache Commons Text
+ * @deprecated As of <a href="https://commons.apache.org/proper/commons-lang/changes.html#a3.6">3.6</a>, use Apache Commons Text
  * <a href="https://commons.apache.org/proper/commons-text/javadocs/api-release/org/apache/commons/text/ExtendedMessageFormat.html">
  * ExtendedMessageFormat</a>.
  */
@@ -116,7 +116,7 @@ public class ExtendedMessageFormat extends MessageFormat {
      * Create a new ExtendedMessageFormat.
      *
      * @param pattern  The pattern to use, not null
-     * @param locale  The locale to use, not null
+     * @param locale  The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      * @throws IllegalArgumentException Thrown in case of a bad pattern.
      */
     public ExtendedMessageFormat(final String pattern, final Locale locale) {
@@ -127,7 +127,7 @@ public class ExtendedMessageFormat extends MessageFormat {
      * Create a new ExtendedMessageFormat.
      *
      * @param pattern  The pattern to use, not null.
-     * @param locale  The locale to use.
+     * @param locale  The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      * @param registry  The registry of format factories, may be null.
      * @throws IllegalArgumentException Thrown in case of a bad pattern.
      */
@@ -295,9 +295,10 @@ public class ExtendedMessageFormat extends MessageFormat {
             String args = null;
             final int i = desc.indexOf(START_FMT);
             if (i > 0) {
-                name = desc.substring(0, i).trim();
+                name = desc.substring(0, i);
                 args = desc.substring(i + 1).trim();
             }
+            name = name.trim();
             final FormatFactory factory = registry.get(name);
             if (factory != null) {
                 return factory.getFormat(name, args, getLocale());
@@ -348,7 +349,7 @@ public class ExtendedMessageFormat extends MessageFormat {
             case START_FE:
                 depth++;
                 sb.append(START_FE).append(readArgumentIndex(pattern, chars, next(pos)));
-                // do not look for custom patterns when they are embedded, e.g. in a choice
+                // do not look for custom patterns when they are embedded, for example, in a choice
                 if (depth == 1) {
                     fe++;
                     final String customPattern = customPatterns.get(fe);
