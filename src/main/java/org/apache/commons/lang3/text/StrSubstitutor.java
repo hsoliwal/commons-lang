@@ -66,7 +66,7 @@ import org.apache.commons.lang3.StringUtils;
  *      The quick brown fox jumps over the lazy dog.
  * </pre>
  * <p>
- * Also, this class allows to set a default value for unresolved variables.
+ * Also, this class allows callers to set a default value for unresolved variables.
  * The default value for a variable can be appended to the variable name after the variable
  * default value delimiter. The default value of the variable default value delimiter is ':-',
  * as in bash and other *nix shells, as those are arguably where the default ${} delimiter set originated.
@@ -147,7 +147,7 @@ import org.apache.commons.lang3.StringUtils;
  * </p>
  *
  * @since 2.2
- * @deprecated As of <a href="https://commons.apache.org/proper/commons-lang/changes-report.html#a3.6">3.6</a>, use Apache Commons Text
+ * @deprecated As of <a href="https://commons.apache.org/proper/commons-lang/changes.html#a3.6">3.6</a>, use Apache Commons Text
  * <a href="https://commons.apache.org/proper/commons-text/javadocs/api-release/org/apache/commons/text/StringSubstitutor.html">
  * StringSubstitutor</a>.
  */
@@ -206,7 +206,7 @@ public class StrSubstitutor {
 
     /**
      * Replaces all the occurrences of variables in the given source object with
-     * their matching values from the map. This method allows to specify a
+     * their matching values from the map. This method allows callers to specify a
      * custom variable prefix and suffix.
      *
      * @param <V> The type of the values in the map.
@@ -215,7 +215,7 @@ public class StrSubstitutor {
      * @param prefix  The prefix of variables, not null.
      * @param suffix  The suffix of variables, not null.
      * @return The result of the replace operation.
-     * @throws IllegalArgumentException Thrown if the prefix or suffix is null.
+     * @throws NullPointerException Thrown if the prefix or suffix is null.
      */
     public static <V> String replace(final Object source, final Map<String, V> valueMap, final String prefix, final String suffix) {
         return new StrSubstitutor(valueMap, prefix, suffix).replace(source);
@@ -231,7 +231,7 @@ public class StrSubstitutor {
      */
     public static String replace(final Object source, final Properties valueProperties) {
         if (valueProperties == null) {
-            return source.toString();
+            return Objects.toString(source, null);
         }
         final Map<String, String> valueMap = new HashMap<>();
         final Enumeration<?> propNames = valueProperties.propertyNames();
@@ -326,7 +326,7 @@ public class StrSubstitutor {
      * @param valueMap  The map with the variables' values, may be null.
      * @param prefix  The prefix for variables, not null.
      * @param suffix  The suffix for variables, not null.
-     * @throws IllegalArgumentException Thrown if the prefix or suffix is null.
+     * @throws NullPointerException Thrown if the prefix or suffix is null.
      */
     public <V> StrSubstitutor(final Map<String, V> valueMap, final String prefix, final String suffix) {
         this(StrLookup.mapLookup(valueMap), prefix, suffix, DEFAULT_ESCAPE);
@@ -340,7 +340,7 @@ public class StrSubstitutor {
      * @param prefix  The prefix for variables, not null.
      * @param suffix  The suffix for variables, not null.
      * @param escape  The escape character.
-     * @throws IllegalArgumentException Thrown if the prefix or suffix is null.
+     * @throws NullPointerException Thrown if the prefix or suffix is null.
      */
     public <V> StrSubstitutor(final Map<String, V> valueMap, final String prefix, final String suffix, final char escape) {
         this(StrLookup.mapLookup(valueMap), prefix, suffix, escape);
@@ -355,7 +355,7 @@ public class StrSubstitutor {
      * @param suffix  The suffix for variables, not null.
      * @param escape  The escape character.
      * @param valueDelimiter  The variable default value delimiter, may be null.
-     * @throws IllegalArgumentException Thrown if the prefix or suffix is null.
+     * @throws NullPointerException Thrown if the prefix or suffix is null.
      * @since 3.2
      */
     public <V> StrSubstitutor(final Map<String, V> valueMap, final String prefix, final String suffix, final char escape, final String valueDelimiter) {
@@ -378,7 +378,7 @@ public class StrSubstitutor {
      * @param prefix  The prefix for variables, not null.
      * @param suffix  The suffix for variables, not null.
      * @param escape  The escape character.
-     * @throws IllegalArgumentException Thrown if the prefix or suffix is null.
+     * @throws NullPointerException Thrown if the prefix or suffix is null.
      */
     public StrSubstitutor(final StrLookup<?> variableResolver, final String prefix, final String suffix, final char escape) {
         setVariableResolver(variableResolver);
@@ -396,7 +396,7 @@ public class StrSubstitutor {
      * @param suffix  The suffix for variables, not null.
      * @param escape  The escape character.
      * @param valueDelimiter  The variable default value delimiter string, may be null.
-     * @throws IllegalArgumentException Thrown if the prefix or suffix is null.
+     * @throws NullPointerException Thrown if the prefix or suffix is null.
      * @since 3.2
      */
     public StrSubstitutor(final StrLookup<?> variableResolver, final String prefix, final String suffix, final char escape, final String valueDelimiter) {
@@ -414,7 +414,7 @@ public class StrSubstitutor {
      * @param prefixMatcher  The prefix for variables, not null.
      * @param suffixMatcher  The suffix for variables, not null.
      * @param escape  The escape character.
-     * @throws IllegalArgumentException Thrown if the prefix or suffix is null.
+     * @throws NullPointerException Thrown if the prefix or suffix is null.
      */
     public StrSubstitutor(final StrLookup<?> variableResolver, final StrMatcher prefixMatcher, final StrMatcher suffixMatcher, final char escape) {
         this(variableResolver, prefixMatcher, suffixMatcher, escape, DEFAULT_VALUE_DELIMITER);
@@ -428,7 +428,7 @@ public class StrSubstitutor {
      * @param suffixMatcher  The suffix for variables, not null.
      * @param escape  The escape character.
      * @param valueDelimiterMatcher  The variable default value delimiter matcher, may be null.
-     * @throws IllegalArgumentException Thrown if the prefix or suffix is null.
+     * @throws NullPointerException Thrown if the prefix or suffix is null.
      * @since 3.2
      */
     public StrSubstitutor(final StrLookup<?> variableResolver, final StrMatcher prefixMatcher, final StrMatcher suffixMatcher, final char escape,
@@ -909,7 +909,7 @@ public class StrSubstitutor {
     /**
      * Sets a flag whether substitution is done in variable names. If set to
      * <strong>true</strong>, the names of variables can contain other variables which are
-     * processed first before the original variable is evaluated, e.g.
+     * processed first before the original variable is evaluated, for example,
      * {@code ${jre-${java.version}}}. The default value is <strong>false</strong>.
      *
      * @param enableSubstitutionInVariables The new value of the flag.
@@ -934,9 +934,9 @@ public class StrSubstitutor {
     /**
      * Sets a flag controlling whether escapes are preserved during
      * substitution.  If set to <strong>true</strong>, the escape character is retained
-     * during substitution (e.g. {@code $${this-is-escaped}} remains
+     * during substitution (for example, {@code $${this-is-escaped}} remains
      * {@code $${this-is-escaped}}).  If set to <strong>false</strong>, the escape
-     * character is removed during substitution (e.g.
+     * character is removed during substitution (for example,
      * {@code $${this-is-escaped}} becomes
      * {@code ${this-is-escaped}}).  The default value is <strong>false</strong>
      *

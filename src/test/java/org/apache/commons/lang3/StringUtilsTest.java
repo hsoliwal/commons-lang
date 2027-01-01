@@ -1486,6 +1486,15 @@ class StringUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    @DefaultLocale("tr")
+    void testLowerCaseNullLocale() {
+        assertNull(StringUtils.lowerCase(null, null));
+        assertEquals("", StringUtils.lowerCase("", null));
+        assertEquals("\u0131", StringUtils.lowerCase("I", null));
+        assertEquals("i", StringUtils.lowerCase("I", Locale.ENGLISH));
+    }
+
+    @Test
     void testNormalizeSpace() {
         // Character.isWhitespace excludes non-breaking space; normalizeSpace converts it explicitly.
         assertFalse(Character.isWhitespace('\u00A0'));
@@ -1567,6 +1576,9 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("X", StringUtils.overlay(grin, "X", 1, 1));
         assertEquals("aXb", StringUtils.overlay("a" + grin + "b", "X", 1, 3));
         assertEquals("aXb", StringUtils.overlay("a" + grin + "b", "X", 2, 2));
+        // An empty overlay still removes the pair when both indices fall inside it.
+        assertEquals("ab", StringUtils.overlay("a" + grin + "b", "", 2, 2));
+        assertEquals("ab", StringUtils.overlay("a" + grin + "b", null, 2, 2));
 
         final String source = "a" + grin + "b" + grin + "cd" + grin + "ef";
         for (int start = 0; start <= source.length(); start++) {
@@ -2232,6 +2244,48 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("q651.506bera", StringUtils.replaceChars("d216.102oren",
                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ123456789",
                 "nopqrstuvwxyzabcdefghijklmNOPQRSTUVWXYZABCDEFGHIJKLM567891234"));
+    }
+
+    @Test
+    void testReplaceEachDistantMatch() {
+        assertEquals("xxxxxxY", StringUtils.replaceEach("aaaaaab", new String[] { "a", "b" }, new String[] { "x", "Y" }));
+        assertEquals("Y", StringUtils.replaceEach("aaaaaab", new String[] { "a", "b" }, new String[] { "", "Y" }));
+    }
+
+    @Test
+    void testReplaceEachIgnoredRules() {
+        final String text = "abc";
+        assertSame(text, StringUtils.replaceEach(text, new String[] { null, "", "absent", "a" }, new String[] { "x", "x", "x", null }));
+        assertEquals("Xbc", StringUtils.replaceEach(text, new String[] { "", null, "a", "b" }, new String[] { "x", "x", "X", null }));
+    }
+
+    @Test
+    void testReplaceEachOverlappingMatches() {
+        // The first replacement consumes a previously found match of "bc"; the later one must still be found.
+        assertEquals("XcY", StringUtils.replaceEach("abcbc", new String[] { "ab", "bc" }, new String[] { "X", "Y" }));
+        assertEquals("XX", StringUtils.replaceEach("abab", new String[] { "ab", "b" }, new String[] { "X", "Y" }));
+    }
+
+    /**
+     * Preserves unchanged ranges and individual UTF-16 code units in single and repeated replacement passes.
+     *
+     * @param value the text repeated between replacement tokens.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "", "plain", "\u4e2d\u6587", "\ud83d\ude00", "\ud83d", "\ude00" })
+    void testReplaceEachPreservesUnchangedRanges(final String value) {
+        final String padding = StringUtils.repeat(value, 128);
+        final String text = padding + "<a>" + padding + "<b>" + padding;
+        final String[] searches = { "<a>", "<b>" };
+        final String[] replacements = { "<b>", "X" };
+        assertEquals(padding + "<b>" + padding + "X" + padding, StringUtils.replaceEach(text, searches, replacements));
+        assertEquals(padding + "X" + padding + "X" + padding, StringUtils.replaceEachRepeatedly(text, searches, replacements));
+    }
+
+    @Test
+    void testReplaceEachSamePositionUsesSearchOrder() {
+        assertEquals("XbXb", StringUtils.replaceEach("abab", new String[] { "a", "ab" }, new String[] { "X", "Y" }));
+        assertEquals("YY", StringUtils.replaceEach("abab", new String[] { "ab", "a" }, new String[] { "Y", "X" }));
     }
 
     @Test
@@ -3063,8 +3117,8 @@ class StringUtilsTest extends AbstractLangTest {
 
     }
 
-    // Methods on StringUtils that are immutable in spirit (i.e. calculate the length)
-    // should take a CharSequence parameter. Methods that are mutable in spirit (i.e. capitalize)
+    // Methods on StringUtils that are immutable in spirit (such as calculating the length)
+    // should take a CharSequence parameter. Methods that are mutable in spirit (such as capitalizing a string)
     // should take a String or String[] parameter and return String or String[].
     // This test enforces that this is done.
     @Test
@@ -3205,11 +3259,15 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("TITLE", StringUtils.toRootUpperCase("title"));
         // Make sure we are not using the default Locale:
         final Locale defaultLocale = Locale.getDefault();
+        final Locale displayLocale = Locale.getDefault(Locale.Category.DISPLAY);
+        final Locale formatLocale = Locale.getDefault(Locale.Category.FORMAT);
         try {
             Locale.setDefault(TURKISH);
             assertEquals("TITLE", StringUtils.toRootUpperCase("title"));
         } finally {
             Locale.setDefault(defaultLocale);
+            Locale.setDefault(Locale.Category.DISPLAY, displayLocale);
+            Locale.setDefault(Locale.Category.FORMAT, formatLocale);
         }
     }
 
@@ -3305,6 +3363,7 @@ class StringUtilsTest extends AbstractLangTest {
         // U+1F600 GRINNING FACE is a single supplementary code point stored as a surrogate pair
         final String grin = "😀";
         // a cut that would land between the two halves keeps the result well formed instead of emitting a lone surrogate
+        assertEquals("a", StringUtils.truncate("a" + grin + "b", 2));
         assertEquals("a", StringUtils.truncate("a" + grin + "b", 0, 2));
         assertEquals(grin, StringUtils.truncate("a" + grin + "b", 1, 2));
         assertEquals("ab", StringUtils.truncate("ab" + grin, 0, 3));
@@ -3397,6 +3456,15 @@ class StringUtilsTest extends AbstractLangTest {
                 "upperCase(String, Locale) failed");
         assertEquals("", StringUtils.upperCase("", Locale.ENGLISH),
                 "upperCase(empty-string, Locale) failed");
+    }
+
+    @Test
+    @DefaultLocale("tr")
+    void testUpperCaseNullLocale() {
+        assertNull(StringUtils.upperCase(null, null));
+        assertEquals("", StringUtils.upperCase("", null));
+        assertEquals("\u0130", StringUtils.upperCase("i", null));
+        assertEquals("I", StringUtils.upperCase("i", Locale.ENGLISH));
     }
 
     @Test

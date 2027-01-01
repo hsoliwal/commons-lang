@@ -16,8 +16,10 @@
  */
 package org.apache.commons.lang3.builder;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,17 +27,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.util.List;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
-import org.apache.commons.lang3.AbstractLangTest;
+import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junitpioneer.jupiter.ClearSystemProperty;
 
 /**
- * Tests {@link ReflectionDiffBuilder}.
+ * Tests {@link ReflectionDiffBuilder} with default access to private fields unless a test explicitly disables it.
  */
-class ReflectionDiffBuilderTest extends AbstractLangTest {
+@ClearSystemProperty(key = AbstractReflectionTest.FORCE_ACCESSIBLE)
+class ReflectionDiffBuilderTest extends AbstractBuilderTest {
 
     private static class AtomicIntegerWrapper {
 
@@ -46,8 +55,10 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         }
     }
 
+    /**
+     * A node with a private link named {@code self} for the asymmetric cycle test.
+     */
     private static final class CycleDiffableNode implements Diffable<CycleDiffableNode> {
-        @SuppressWarnings("unused")
         private CycleDiffableNode self;
         @SuppressWarnings("unused")
         private final String value;
@@ -58,14 +69,18 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         @Override
         public DiffResult<CycleDiffableNode> diff(final CycleDiffableNode obj) {
+            return diffBuilder(obj).build().build();
+        }
+
+        /**
+         * Configures a reflection diff so tests can override the default field access.
+         *
+         * @param other the node to compare.
+         * @return the configured builder.
+         */
+        ReflectionDiffBuilder.Builder<CycleDiffableNode> diffBuilder(final CycleDiffableNode other) {
             return ReflectionDiffBuilder.<CycleDiffableNode>builder()
-                    .setDiffBuilder(DiffBuilder.<CycleDiffableNode>builder()
-                            .setLeft(this)
-                            .setRight(obj)
-                            .setStyle(ToStringStyle.SHORT_PREFIX_STYLE)
-                            .build())
-                    .build()
-                    .build();
+                    .setDiffBuilder(DiffBuilder.<CycleDiffableNode>builder().setLeft(this).setRight(other).setStyle(SHORT_STYLE).build());
         }
 
         @Override
@@ -120,134 +135,6 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         FloatWrapperWrapper(final float a) {
             value = new FloatWrapper(a);
-        }
-    }
-
-    private static class FloatWrapperWrapperDeepEquals {
-
-        private /* not final might not matter for the test. */ FloatWrapperEquals value;
-
-        FloatWrapperWrapperDeepEquals(final float a) {
-            value = new FloatWrapperEquals(a);
-        }
-
-        FloatWrapperWrapperDeepEquals(final FloatWrapperEquals a) {
-            value = a;
-        }
-
-        @Override
-        public boolean equals(final Object obj) {
-            if (this == obj) {
-                return true;
-            }
-            if (obj == null || getClass() != obj.getClass()) {
-                return false;
-            }
-            final FloatWrapperWrapperDeepEquals other = (FloatWrapperWrapperDeepEquals) obj;
-            return Objects.equals(value, other.value);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(value);
-        }
-
-    }
-
-    private static class FloatWrapperWrapperEquals {
-
-        private /* not final might not matter for the test. */ FloatWrapper value;
-
-        FloatWrapperWrapperEquals(final float a) {
-            value = new FloatWrapper(a);
-        }
-
-        FloatWrapperWrapperEquals(final FloatWrapper a) {
-            value = a;
-        }
-
-        @Override
-        public boolean equals(final Object obj) {
-            if (this == obj) {
-                return true;
-            }
-            if (obj == null || getClass() != obj.getClass()) {
-                return false;
-            }
-            final FloatWrapperWrapperEquals other = (FloatWrapperWrapperEquals) obj;
-            return Objects.equals(value, other.value);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(value);
-        }
-
-    }
-
-    private static final class MutualDiffableNode implements Diffable<MutualDiffableNode> {
-        @SuppressWarnings("unused")
-        private MutualDiffableNode other;
-        @SuppressWarnings("unused")
-        private final String name;
-
-        MutualDiffableNode(final String name) {
-            this.name = name;
-        }
-
-        @Override
-        public DiffResult<MutualDiffableNode> diff(final MutualDiffableNode obj) {
-            return ReflectionDiffBuilder.<MutualDiffableNode>builder()
-                    .setDiffBuilder(DiffBuilder.<MutualDiffableNode>builder()
-                            .setLeft(this)
-                            .setRight(obj)
-                            .setStyle(ToStringStyle.SHORT_PREFIX_STYLE)
-                            .build())
-                    .build()
-                    .build();
-        }
-
-        @Override
-        public boolean equals(final Object obj) {
-            return EqualsBuilder.reflectionEquals(this, obj);
-        }
-
-        @Override
-        public int hashCode() {
-            return HashCodeBuilder.reflectionHashCode(this);
-        }
-    }
-
-    private static final class NodeDiffable implements Diffable<NodeDiffable> {
-        @SuppressWarnings("unused")
-        private NodeDiffable next;
-        @SuppressWarnings("unused")
-        private final String id;
-
-        NodeDiffable(final String id) {
-            this.id = id;
-        }
-
-        @Override
-        public DiffResult<NodeDiffable> diff(final NodeDiffable obj) {
-            return ReflectionDiffBuilder.<NodeDiffable>builder()
-                    .setDiffBuilder(DiffBuilder.<NodeDiffable>builder()
-                            .setLeft(this)
-                            .setRight(obj)
-                            .setStyle(ToStringStyle.SHORT_PREFIX_STYLE)
-                            .build())
-                    .build()
-                    .build();
-        }
-
-        @Override
-        public boolean equals(final Object obj) {
-            return EqualsBuilder.reflectionEquals(this, obj);
-        }
-
-        @Override
-        public int hashCode() {
-            return HashCodeBuilder.reflectionHashCode(this);
         }
     }
 
@@ -330,19 +217,159 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         }
     }
 
+    /**
+     * Compares wrappers using the equality rules of the wrapped type.
+     *
+     * @param <T> the wrapped type.
+     */
+    private static final class ValueWrapper<T> {
+
+        private final T value;
+
+        ValueWrapper(final T value) {
+            this.value = value;
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            return this == obj || obj instanceof ValueWrapper<?> && Objects.equals(value, ((ValueWrapper<?>) obj).value);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(value);
+        }
+    }
+
     private static final ToStringStyle SHORT_STYLE = ToStringStyle.SHORT_PREFIX_STYLE;
+
+    /**
+     * Checks the difference count and verifies that the cycle guard released all references.
+     *
+     * @param expected the expected number of differences.
+     * @param result the result of comparing the nodes.
+     */
+    private static void assertCycleDiff(final int expected, final DiffResult<?> result) {
+        assertEquals(expected, result.getNumberOfDiffs());
+        assertEquals(0, ReflectionDiffBuilder.getCycleGuard().countReferences(), "Cycle guard must be empty after diff");
+    }
+
+    /**
+     * Checks the difference count using the deprecated constructor and {@link ToStringStyle#JSON_STYLE}.
+     *
+     * @param <T> the type of the objects to compare.
+     * @param expected the expected number of differences.
+     * @param left the left object.
+     * @param right the right object.
+     * @return the result for further assertions.
+     * @see <a href="https://issues.apache.org/jira/browse/LANG-1708">LANG-1708</a>
+     */
+    private static <T> DiffResult<T> assertDiffCount(final int expected, final T left, final T right) {
+        final DiffResult<T> result = new ReflectionDiffBuilder<>(left, right, ToStringStyle.JSON_STYLE).build();
+        assertEquals(expected, result.getNumberOfDiffs());
+        return result;
+    }
+
+    /**
+     * Checks the difference count using both the builder and the deprecated constructor.
+     *
+     * @param expected the expected number of differences.
+     * @param left the left object.
+     * @param right the right object.
+     */
+    private static void assertDiffCountForBothBuilders(final int expected, final TypeTestClass left, final TypeTestClass right) {
+        assertEquals(expected, left.diff(right).getNumberOfDiffs(), "Builder");
+        assertEquals(expected, left.diffDeprecated(right).getNumberOfDiffs(), "Deprecated constructor");
+    }
+
+    /**
+     * Checks wrapper equality explicitly because comparing the fields can also produce an empty diff.
+     *
+     * @param <T> the wrapped type.
+     * @param left the left wrapper.
+     * @param right the right wrapper.
+     */
+    private static <T> void assertEqualWrappers(final ValueWrapper<T> left, final ValueWrapper<T> right) {
+        assertEquals(left, right);
+        assertDiffCount(0, left, right);
+    }
+
+    /**
+     * Checks that changing the returned array affects neither the exclusions nor the resulting differences.
+     *
+     * @param builder the configured builder.
+     * @param expectedNames the sorted exclusions, including duplicates.
+     * @param expectedDiffs the names of the fields that should still differ.
+     */
+    private static void assertExcludedFields(final ReflectionDiffBuilder<?> builder, final String[] expectedNames, final String[] expectedDiffs) {
+        final String[] names = builder.getExcludeFieldNames();
+        assertArrayEquals(expectedNames, names);
+        Arrays.fill(names, "other");
+        assertArrayEquals(expectedNames, builder.getExcludeFieldNames());
+        final DiffResult<?> result = builder.build();
+        assertEquals(expectedDiffs.length, result.getNumberOfDiffs());
+        assertArrayEquals(expectedDiffs, result.getDiffs().stream().map(Diff::getFieldName).sorted().toArray(String[]::new));
+    }
+
+    /**
+     * Checks that the single difference retains the original wrapped objects.
+     *
+     * @param <T> the wrapper type.
+     * @param left the left wrapper.
+     * @param right the right wrapper.
+     * @param value extracts the wrapped object.
+     */
+    private static <T> void assertWrappedValueDiff(final T left, final T right, final Function<T, ?> value) {
+        final Diff<?> diff = assertDiffCount(1, left, right).getDiffs().get(0);
+        assertSame(value.apply(left), diff.getKey());
+        assertSame(value.apply(right), diff.getValue());
+    }
+
+    /**
+     * Supplies input names, the expected exclusions, and the fields remaining in the diff.
+     *
+     * @return the field exclusion cases.
+     */
+    static Stream<Arguments> excludeFieldNames() {
+        final String[] none = ArrayUtils.EMPTY_STRING_ARRAY;
+        final String[] charOnly = { "charField" };
+        final String[] intOnly = { "intField" };
+        final String[] repeated = { "intField", "intField" };
+        final String[] both = { "charField", "intField" };
+        return Stream.of(
+                Arguments.of(null, none, both),
+                Arguments.of(none, none, both),
+                Arguments.of(new String[] { null, null }, none, both),
+                Arguments.of(new String[] { "charField", null }, charOnly, intOnly),
+                Arguments.of(intOnly, intOnly, charOnly),
+                Arguments.of(repeated, repeated, charOnly),
+                Arguments.of(new String[] { "intField", "charField" }, both, none),
+                Arguments.of(new String[] { "intField", null, "charField", "intField" }, new String[] { "charField", "intField", "intField" }, none));
+    }
+
+    /**
+     * Links the nodes in order and closes the cycle. A single value creates a self-reference.
+     *
+     * @param firstValue the first node's value.
+     * @param otherValues the remaining nodes' values.
+     * @return the first node.
+     */
+    private static CycleDiffableNode newCycle(final String firstValue, final String... otherValues) {
+        final CycleDiffableNode first = new CycleDiffableNode(firstValue);
+        CycleDiffableNode current = first;
+        for (final String value : otherValues) {
+            current.self = new CycleDiffableNode(value);
+            current = current.self;
+        }
+        current.self = first;
+        return first;
+    }
 
     @Test
     void testArrayDifference() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.charArrayField = new char[] { 'c' };
-        final TypeTestClass secondObject = new TypeTestClass();
-        // Normal builder
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
-        // Deprecated constructor
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestClass());
     }
 
     @Test
@@ -350,19 +377,14 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         final TypeTestClass firstObject = new TypeTestClass();
         // 2.0 is not equal to 2.00, see BigDecimal#equals()
         firstObject.bigDecimal = BigDecimal.valueOf(200, 2);
-        final TypeTestClass secondObject = new TypeTestClass();
-        final DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestClass());
     }
 
     @Test
     void testBigIntegerDifference() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.bigInteger = BigInteger.valueOf(100);
-        final TypeTestClass secondObject = new TypeTestClass();
-
-        final DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestClass());
     }
 
     @Test
@@ -380,366 +402,189 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
     @Test
     void testCycleAsymmetric() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("a");
-        first.self = first;
-        second.self = null;
-
-        final DiffResult<CycleDiffableNode> result = first.diff(second);
-        assertEquals(1, result.getNumberOfDiffs());
+        final DiffResult<CycleDiffableNode> result = newCycle("a").diff(new CycleDiffableNode("a"));
+        assertCycleDiff(1, result);
         assertEquals("self", result.getDiffs().get(0).getFieldName());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
     }
 
     @Test
     void testCycleMutuallyReferential() {
-        final MutualDiffableNode a = new MutualDiffableNode("node");
-        final MutualDiffableNode b = new MutualDiffableNode("node");
-        a.other = b;
-        b.other = a;
-
-        final MutualDiffableNode c = new MutualDiffableNode("node");
-        final MutualDiffableNode d = new MutualDiffableNode("node");
-        c.other = d;
-        d.other = c;
-
-        final DiffResult<MutualDiffableNode> result = a.diff(c);
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        final CycleDiffableNode first = newCycle("node", "node");
+        final CycleDiffableNode second = newCycle("node", "node");
+        assertCycleDiff(0, first.diff(second));
     }
 
     @Test
     void testCycleMutuallyReferentialWithDifference() {
-        final MutualDiffableNode a = new MutualDiffableNode("nodeA");
-        final MutualDiffableNode b = new MutualDiffableNode("nodeB");
-        a.other = b;
-        b.other = a;
-
-        final MutualDiffableNode c = new MutualDiffableNode("nodeA");
-        final MutualDiffableNode d = new MutualDiffableNode("nodeChanged");
-        c.other = d;
-        d.other = c;
-
-        final DiffResult<MutualDiffableNode> result = a.diff(c);
-        assertEquals(1, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        final CycleDiffableNode first = newCycle("nodeA", "nodeB");
+        final CycleDiffableNode second = newCycle("nodeA", "nodeChanged");
+        assertCycleDiff(1, first.diff(second));
     }
 
     @Test
     void testCycleSelfReferential() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("a");
-        first.self = first;
-        second.self = second;
-
-        final DiffResult<CycleDiffableNode> result = first.diff(second);
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertCycleDiff(0, newCycle("a").diff(newCycle("a")));
     }
 
     @Test
     void testCycleSelfReferentialWithDifference() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("b");
-        first.self = first;
-        second.self = second;
-
-        final DiffResult<CycleDiffableNode> result = first.diff(second);
-        assertEquals(2, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertCycleDiff(2, newCycle("a").diff(newCycle("b")));
     }
 
     @Test
     void testCycleThreeNode() {
-        final NodeDiffable a1 = new NodeDiffable("a");
-        final NodeDiffable b1 = new NodeDiffable("b");
-        final NodeDiffable c1 = new NodeDiffable("c");
-        a1.next = b1;
-        b1.next = c1;
-        c1.next = a1;
-
-        final NodeDiffable a2 = new NodeDiffable("a");
-        final NodeDiffable b2 = new NodeDiffable("b");
-        final NodeDiffable c2 = new NodeDiffable("c");
-        a2.next = b2;
-        b2.next = c2;
-        c2.next = a2;
-
-        final DiffResult<NodeDiffable> result = a1.diff(a2);
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        final CycleDiffableNode first = newCycle("a", "b", "c");
+        final CycleDiffableNode second = newCycle("a", "b", "c");
+        assertCycleDiff(0, first.diff(second));
     }
 
     @Test
     void testCycleThreeNodeWithDifference() {
-        final NodeDiffable a1 = new NodeDiffable("a");
-        final NodeDiffable b1 = new NodeDiffable("b");
-        final NodeDiffable c1 = new NodeDiffable("c");
-        a1.next = b1;
-        b1.next = c1;
-        c1.next = a1;
-
-        final NodeDiffable a2 = new NodeDiffable("a");
-        final NodeDiffable b2 = new NodeDiffable("b");
-        final NodeDiffable c2 = new NodeDiffable("changed");
-        a2.next = b2;
-        b2.next = c2;
-        c2.next = a2;
-
-        final DiffResult<NodeDiffable> result = a1.diff(a2);
-        assertEquals(1, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        final CycleDiffableNode first = newCycle("a", "b", "c");
+        final CycleDiffableNode second = newCycle("a", "b", "changed");
+        assertCycleDiff(1, first.diff(second));
     }
 
     @Test
     void testCycleWithNullReference() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("a");
-        first.self = null;
-        second.self = null;
-
-        final DiffResult<CycleDiffableNode> result = first.diff(second);
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertCycleDiff(0, new CycleDiffableNode("a").diff(new CycleDiffableNode("a")));
     }
 
     @Test
     void testDifferenceInInherited_field() {
         final TypeTestChildClass firstObject = new TypeTestChildClass();
         firstObject.intField = 99;
-        final TypeTestChildClass secondObject = new TypeTestChildClass();
-
-        final DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestChildClass());
     }
 
     @Test
     void testForceAccessibleFalseWithCycle() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("a");
-        first.self = first;
-        second.self = second;
-
-        final ReflectionDiffBuilder.Builder<CycleDiffableNode> builder = ReflectionDiffBuilder.<CycleDiffableNode>builder()
-                .setDiffBuilder(DiffBuilder.<CycleDiffableNode>builder()
-                        .setLeft(first)
-                        .setRight(second)
-                        .setStyle(ToStringStyle.SHORT_PREFIX_STYLE)
-                        .build())
-                .setForceAccessible(false);
-        final ReflectionDiffBuilder<CycleDiffableNode> diffBuilder = builder.get();
+        final ReflectionDiffBuilder<CycleDiffableNode> diffBuilder = newCycle("a").diffBuilder(newCycle("a")).setForceAccessible(false).get();
         assertNotNull(diffBuilder);
         assertFalse(diffBuilder.isForceAccessible());
-        final DiffResult<CycleDiffableNode> result = diffBuilder.build();
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertCycleDiff(0, diffBuilder.build());
     }
 
-    /*
-     * See https://issues.apache.org/jira/browse/LANG-1708
+    /**
+     * Verifies that the diff skips private fields even though the nodes' {@code equals} method can read them.
      */
+    @Test
+    void testForceAccessibleFalseWithUnequalCyclicNodes() {
+        final CycleDiffableNode first = newCycle("a");
+        final CycleDiffableNode second = newCycle("b");
+        assertNotEquals(first, second);
+        assertCycleDiff(0, first.diffBuilder(second).setForceAccessible(false).build().build());
+    }
+
     @Test
     void testGetDiffAtomicInteger() {
         final AtomicInteger a = new AtomicInteger(1);
         final AtomicInteger b = new AtomicInteger(1);
-        assertEquals(0, new ReflectionDiffBuilder<>(a, b, ToStringStyle.JSON_STYLE).build().getDiffs().size());
-        assertEquals(0, new ReflectionDiffBuilder<>(a, a, ToStringStyle.JSON_STYLE).build().getDiffs().size());
-        assertEquals(1,
-                ((List<Diff<?>>) new ReflectionDiffBuilder<>(new AtomicInteger(1), new AtomicInteger(2), ToStringStyle.JSON_STYLE).build().getDiffs()).size());
+        assertDiffCount(0, a, b);
+        assertDiffCount(0, a, a);
+        assertDiffCount(1, new AtomicInteger(1), new AtomicInteger(2));
     }
 
-    /*
-     * See https://issues.apache.org/jira/browse/LANG-1708
-     */
     @Test
     void testGetDiffAtomicIntegerWrapper() {
         final AtomicIntegerWrapper a = new AtomicIntegerWrapper(1);
         final AtomicIntegerWrapper b = new AtomicIntegerWrapper(1);
-        final List<Diff<?>> diffList = new ReflectionDiffBuilder<>(a, b, ToStringStyle.JSON_STYLE).build().getDiffs();
-        assertEquals(1, diffList.size());
-        final Diff<?> diff = diffList.get(0);
-        assertFalse(diffList.isEmpty(), diff.toString());
-        assertSame(a.value, diff.getKey());
-        assertSame(b.value, diff.getValue());
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(a, a, ToStringStyle.JSON_STYLE).build().getDiffs()).size());
+        assertWrappedValueDiff(a, b, wrapper -> wrapper.value);
+        assertDiffCount(0, a, a);
     }
 
-    /*
-     * See https://issues.apache.org/jira/browse/LANG-1708
-     */
     @Test
     void testGetDiffFloatWrapper() {
         final FloatWrapper a = new FloatWrapper(1f);
         final FloatWrapper b = new FloatWrapper(1f);
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(a, b, ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(a, a, ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        assertEquals(1,
-                ((List<Diff<?>>) new ReflectionDiffBuilder<>(new FloatWrapper(1f), new FloatWrapper(2f), ToStringStyle.JSON_STYLE).build().getDiffs()).size());
+        assertDiffCount(0, a, b);
+        assertDiffCount(0, a, a);
+        assertDiffCount(1, new FloatWrapper(1f), new FloatWrapper(2f));
     }
 
-    /*
-     * See https://issues.apache.org/jira/browse/LANG-1708
-     */
     @Test
     void testGetDiffFloatWrapperDeepEquals() {
-        final FloatWrapperWrapperDeepEquals a = new FloatWrapperWrapperDeepEquals(1f);
-        final FloatWrapperWrapperDeepEquals b = new FloatWrapperWrapperDeepEquals(1f);
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(a, b, ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(a, a, ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        assertEquals(1, ((List<Diff<?>>) new ReflectionDiffBuilder<>(new FloatWrapperWrapperDeepEquals(1f), new FloatWrapperWrapperDeepEquals(2f),
-                ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        final FloatWrapperEquals fw1 = new FloatWrapperEquals(1f);
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(new FloatWrapperWrapperDeepEquals(fw1), new FloatWrapperWrapperDeepEquals(fw1),
-                ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        final FloatWrapperEquals fw2 = new FloatWrapperEquals(2f);
-        assertEquals(1, ((List<Diff<?>>) new ReflectionDiffBuilder<>(new FloatWrapperWrapperDeepEquals(fw1), new FloatWrapperWrapperDeepEquals(fw2),
-                ToStringStyle.JSON_STYLE).build().getDiffs()).size());
+        final ValueWrapper<FloatWrapperEquals> a = new ValueWrapper<>(new FloatWrapperEquals(1f));
+        final ValueWrapper<FloatWrapperEquals> b = new ValueWrapper<>(new FloatWrapperEquals(1f));
+        assertEqualWrappers(a, b);
+        assertDiffCount(0, a, a);
+        assertEqualWrappers(a, new ValueWrapper<>(a.value));
+        assertWrappedValueDiff(a, new ValueWrapper<>(new FloatWrapperEquals(2f)), wrapper -> wrapper.value);
     }
 
-    /*
-     * See https://issues.apache.org/jira/browse/LANG-1708
-     */
     @Test
     void testGetDiffFloatWrapperEquals() {
         final FloatWrapperEquals a = new FloatWrapperEquals(1f);
         final FloatWrapperEquals b = new FloatWrapperEquals(1f);
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(a, b, ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(a, a, ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        assertEquals(1,
-                ((List<Diff<?>>) new ReflectionDiffBuilder<>(new FloatWrapperEquals(1f), new FloatWrapperEquals(2f), ToStringStyle.JSON_STYLE).build().getDiffs())
-                        .size());
+        assertDiffCount(0, a, b);
+        assertDiffCount(0, a, a);
+        assertDiffCount(1, new FloatWrapperEquals(1f), new FloatWrapperEquals(2f));
     }
 
-    /*
-     * See https://issues.apache.org/jira/browse/LANG-1708
-     */
     @Test
     void testGetDiffFloatWrapperWrapper() {
         final FloatWrapperWrapper a = new FloatWrapperWrapper(1f);
         final FloatWrapperWrapper b = new FloatWrapperWrapper(1f);
-        final List<Diff<?>> diffList = new ReflectionDiffBuilder<>(a, b, ToStringStyle.JSON_STYLE).build().getDiffs();
-        assertEquals(1, diffList.size());
-        final Diff<?> diff = diffList.get(0);
-        assertFalse(diffList.isEmpty(), diff.toString());
-        assertSame(a.value, diff.getKey());
-        assertSame(b.value, diff.getValue());
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(a, a, ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        assertEquals(1,
-                ((List<Diff<?>>) new ReflectionDiffBuilder<>(new FloatWrapperWrapper(1f), new FloatWrapperWrapper(2f), ToStringStyle.JSON_STYLE)
-                        .build().getDiffs()).size());
+        assertWrappedValueDiff(a, b, wrapper -> wrapper.value);
+        assertDiffCount(0, a, a);
+        assertDiffCount(1, new FloatWrapperWrapper(1f), new FloatWrapperWrapper(2f));
     }
 
-    /*
-     * See https://issues.apache.org/jira/browse/LANG-1708
-     */
     @Test
     void testGetDiffFloatWrapperWrapperEquals() {
-        final FloatWrapperWrapperEquals a = new FloatWrapperWrapperEquals(1f);
-        final FloatWrapperWrapperEquals b = new FloatWrapperWrapperEquals(1f);
-        final List<Diff<?>> diffList = new ReflectionDiffBuilder<>(a, b, ToStringStyle.JSON_STYLE).build().getDiffs();
-        assertEquals(1, diffList.size());
-        final Diff<?> diff = diffList.get(0);
-        assertFalse(diffList.isEmpty(), diff.toString());
-        assertSame(a.value, diff.getKey());
-        assertSame(b.value, diff.getValue());
-        assertEquals(0, ((List<Diff<?>>) new ReflectionDiffBuilder<>(a, a, ToStringStyle.JSON_STYLE).build().getDiffs()).size());
-        assertEquals(1,
-                ((List<Diff<?>>) new ReflectionDiffBuilder<>(new FloatWrapperWrapperEquals(1f), new FloatWrapperWrapperEquals(2f), ToStringStyle.JSON_STYLE)
-                        .build().getDiffs()).size());
-        final FloatWrapper fw1 = new FloatWrapper(1f);
-        assertEquals(0,
-                ((List<Diff<?>>) new ReflectionDiffBuilder<>(new FloatWrapperWrapperEquals(fw1), new FloatWrapperWrapperEquals(fw1), ToStringStyle.JSON_STYLE)
-                        .build().getDiffs()).size());
+        final ValueWrapper<FloatWrapper> a = new ValueWrapper<>(new FloatWrapper(1f));
+        final ValueWrapper<FloatWrapper> b = new ValueWrapper<>(new FloatWrapper(1f));
+        assertNotEquals(a, b);
+        assertWrappedValueDiff(a, b, wrapper -> wrapper.value);
+        assertDiffCount(0, a, a);
+        assertEqualWrappers(a, new ValueWrapper<>(a.value));
+        assertWrappedValueDiff(a, new ValueWrapper<>(new FloatWrapper(2f)), wrapper -> wrapper.value);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("excludeFieldNames")
+    void testGetExcludeFieldNames(final String[] names, final String[] expectedNames, final String[] expectedDiffs) {
+        final TypeTestClass left = new TypeTestClass();
+        left.charField = 'b';
+        left.intField = 2;
+        final TypeTestClass right = new TypeTestClass();
+        final ReflectionDiffBuilder.Builder<TypeTestClass> builder = ReflectionDiffBuilder.<TypeTestClass>builder().setDiffBuilder(left.diffBuilder(right));
+        final ReflectionDiffBuilder<TypeTestClass> deprecated = new ReflectionDiffBuilder<>(left, right, SHORT_STYLE);
+        // Clearing the exclusions must make the change to charField visible again.
+        final String[] input = ArrayUtils.clone(names);
+        builder.setExcludeFieldNames("charField", "excludedField").setExcludeFieldNames(input);
+        assertArrayEquals(names, input, "Builder");
+        deprecated.setExcludeFieldNames("charField", "excludedField").setExcludeFieldNames(input);
+        assertArrayEquals(names, input, "Deprecated setter");
+        if (input != null) {
+            Arrays.fill(input, "other");
+        }
+        assertExcludedFields(builder.build(), expectedNames, expectedDiffs);
+        assertExcludedFields(deprecated, expectedNames, expectedDiffs);
     }
 
     @Test
     void testGetExcludeFieldNamesEmpty() {
-        final ReflectionDiffBuilder<?> reflectionDiffBuilder = new ReflectionDiffBuilder<>(new TypeTestClass(), new TypeTestChildClass(), SHORT_STYLE);
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(0, excludeFieldNames.length);
+        final TypeTestClass left = new TypeTestClass();
+        final TypeTestClass right = new TypeTestChildClass();
+        final ReflectionDiffBuilder<TypeTestClass> builder = ReflectionDiffBuilder.<TypeTestClass>builder().setDiffBuilder(left.diffBuilder(right)).build();
+        final String[] none = ArrayUtils.EMPTY_STRING_ARRAY;
+        assertExcludedFields(builder, none, none);
+        assertExcludedFields(new ReflectionDiffBuilder<>(left, right, SHORT_STYLE), none, none);
     }
 
-    @Test
-    void testGetExcludeFieldNamesWithNullExcludedFieldNames() {
-        // @formatter:off
-        final ReflectionDiffBuilder<TypeTestClass> reflectionDiffBuilder = ReflectionDiffBuilder.<TypeTestClass>builder()
-                .setDiffBuilder(DiffBuilder.<TypeTestClass>builder()
-                        .setLeft(new TypeTestClass())
-                        .setRight(new TypeTestChildClass())
-                        .setStyle(SHORT_STYLE)
-                        .build())
-                .build();
-        // @formatter:on
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(0, excludeFieldNames.length);
-        assertNotNull(reflectionDiffBuilder.build());
-    }
-
-    @Test
-    void testGetExcludeFieldNamesWithNullExcludedFieldNamesCtor() {
-        // @formatter:off
-        final ReflectionDiffBuilder<TypeTestClass> reflectionDiffBuilder =
-                new ReflectionDiffBuilder<>(new TypeTestClass(), new TypeTestChildClass(), SHORT_STYLE);
-        // @formatter:on
-        reflectionDiffBuilder.setExcludeFieldNames((String[]) null);
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(0, excludeFieldNames.length);
-        assertNotNull(reflectionDiffBuilder.build());
-    }
-
-    @Test
-    void testGetExcludeFieldNamesWithNullValuesInExcludedFieldNames() {
-        // @formatter:off
-        final ReflectionDiffBuilder<TypeTestClass> reflectionDiffBuilder = ReflectionDiffBuilder.<TypeTestClass>builder()
-                .setDiffBuilder(DiffBuilder.<TypeTestClass>builder()
-                        .setLeft(new TypeTestClass())
-                        .setRight(new TypeTestChildClass())
-                        .setStyle(SHORT_STYLE)
-                        .build())
-                .setExcludeFieldNames("charField", null)
-                .build();
-        // @formatter:on
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(1, excludeFieldNames.length);
-        assertEquals("charField", excludeFieldNames[0]);
-        assertNotNull(reflectionDiffBuilder.build());
-    }
-
-    @Test
-    void testGetExcludeFieldNamesWithNullValuesInExcludedFieldNamesCtor() {
-        // @formatter:off
-        final ReflectionDiffBuilder<TypeTestClass> reflectionDiffBuilder =
-                new ReflectionDiffBuilder<>(new TypeTestClass(), new TypeTestChildClass(), SHORT_STYLE);
-        // @formatter:on
-        reflectionDiffBuilder.setExcludeFieldNames("charField", null);
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(1, excludeFieldNames.length);
-        assertEquals("charField", excludeFieldNames[0]);
-        assertNotNull(reflectionDiffBuilder.build());
-    }
-
-    @Test
-    void testIncompatibleArrayFields() {
-        final Object[][] pairs = { { new int[] { 1 }, new long[] { 1 } }, { new int[] { 1 }, "value" },
-                { new Object[] { "value" }, "value" }, { "value", new int[] { 1 } } };
-        for (final Object[] pair : pairs) {
-            final ObjectField left = new ObjectField(pair[0]);
-            final ObjectField right = new ObjectField(pair[1]);
-            final DiffResult<ObjectField> result = ReflectionDiffBuilder.<ObjectField>builder()
-                    .setDiffBuilder(DiffBuilder.<ObjectField>builder().setLeft(left).setRight(right)
-                            .setStyle(ToStringStyle.SHORT_PREFIX_STYLE).build())
-                    .setForceAccessible(true).build().build();
-            assertEquals(1, result.getNumberOfDiffs());
-            final Diff<?> diff = result.getDiffs().get(0);
-            assertEquals("value", diff.getFieldName());
-            assertSame(pair[0], diff.getLeft());
-            assertSame(pair[1], diff.getRight());
-        }
+    @ParameterizedTest(name = "{0} vs {1}")
+    @MethodSource("incompatibleArrays")
+    void testIncompatibleArrayFields(final Object left, final Object right) {
+        final DiffResult<ObjectField> result = ReflectionDiffBuilder.<ObjectField>builder()
+                .setDiffBuilder(DiffBuilder.<ObjectField>builder().setLeft(new ObjectField(left)).setRight(new ObjectField(right))
+                        .setStyle(SHORT_STYLE).build())
+                .setForceAccessible(true).build().build();
+        assertEquals(1, result.getNumberOfDiffs());
+        final Diff<?> diff = result.getDiffs().get(0);
+        assertEquals("value", diff.getFieldName());
+        assertSame(left, diff.getLeft());
+        assertSame(right, diff.getRight());
     }
 
     @Test
@@ -749,19 +594,14 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
     @Test
     void testNoDifferences() {
-        final TypeTestClass firstObject = new TypeTestClass();
-        final TypeTestClass secondObject = new TypeTestClass();
-        assertEquals(0, firstObject.diff(secondObject).getNumberOfDiffs());
-        assertEquals(0, firstObject.diffDeprecated(secondObject).getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, new TypeTestClass(), new TypeTestClass());
     }
 
     @Test
     void testNoDifferencesDiffExcludeAnnotatedField() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.annotatedField = "b";
-        final TypeTestClass secondObject = new TypeTestClass();
-        assertEquals(0, firstObject.diff(secondObject).getNumberOfDiffs());
-        assertEquals(0, firstObject.diffDeprecated(secondObject).getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, firstObject, new TypeTestClass());
     }
 
     @Test
@@ -769,55 +609,31 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.excludedField = "b";
         firstObject.annotatedField = "b";
-        final TypeTestClass secondObject = new TypeTestClass();
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, firstObject, new TypeTestClass());
     }
 
     @Test
     void testNoDifferencesExcludedField() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.excludedField = "b";
-        final TypeTestClass secondObject = new TypeTestClass();
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, firstObject, new TypeTestClass());
     }
 
     @Test
     void testNoDifferencesInheritance() {
-        final TypeTestChildClass firstObject = new TypeTestChildClass();
-        final TypeTestChildClass secondObject = new TypeTestChildClass();
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, new TypeTestChildClass(), new TypeTestChildClass());
     }
 
     @Test
     void testPrimitiveDifference() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.charField = 'c';
-        final TypeTestClass secondObject = new TypeTestClass();
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestClass());
     }
 
     @Test
-    void testRetention() throws Exception {
-        // The following should not retain memory.
-        for (int i = 0; i < Integer.getInteger("testRecursive", 10_000); i++) {
-            final Class<?> clazz = TestClassBuilder.defineSimpleClass(getClass().getPackage().getName(), i);
-            final Object firstObject = clazz.newInstance();
-            final Object secondObject = clazz.newInstance();
-            final ReflectionDiffBuilder<Object> reflectionDiffBuilder = new ReflectionDiffBuilder<>(firstObject, secondObject, SHORT_STYLE);
-            assertNotNull(reflectionDiffBuilder.build());
-        }
+    void testRetention() throws ReflectiveOperationException {
+        TestClassBuilder.forEachInstancePair("testRecursive", (left, right) -> assertNotNull(new ReflectionDiffBuilder<>(left, right, SHORT_STYLE).build()));
     }
 
     @Test
@@ -826,10 +642,12 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         firstObject.transientField = "a";
         final TypeTestClass secondObject = new TypeTestClass();
         secondObject.transientField = "b";
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, firstObject, secondObject);
+
+        // equals() ignores transient fields. Change an excluded field so both builders inspect the fields.
+        firstObject.excludedField = "b";
+        assertNotEquals(firstObject, secondObject);
+        assertDiffCountForBothBuilders(0, firstObject, secondObject);
     }
 
 }

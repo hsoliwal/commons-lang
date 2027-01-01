@@ -51,12 +51,18 @@ import org.apache.commons.lang3.mutable.MutableBoolean;
  * <p>
  * This will produce a toString of the format: {@code Person@7f54[name=Stephen,age=29,smoker=false,job=Job@43cd2[title=Manager]]}
  * </p>
+ *
  * <p>
- * Graph safety: within one top-level {@code toString()} call, each object is rendered in detail at most once. A second (identity-equal) occurrence of an object
- * (whether through a true cycle or through a shared (acyclic) reference) is rendered in the abbreviated {@code Object.toString()} format instead of being
- * re-traversed. This keeps traversal cost linear in the size of the object graph; without it, shared references (reference "diamonds") would be re-traversed
- * exponentially. An optional output-length limit can be set via {@link RecursiveToStringStyle.Builder#setMaxOutputLength(int)}; once the produced string
- * reaches the limit, further nested objects are replaced by a {@code "...<truncated>"} marker.
+ * By default, enum values, including constants with class bodies, are appended using their {@link Enum#toString()} representation instead of recursively
+ * inspecting their fields. Subclasses can customize recursive formatting through {@link #accept(Class)}.
+ * </p>
+ *
+ * <p>
+ * Graph safety: within one top-level {@code toString()} call, each recursively formatted object is rendered in detail at most once. A second (identity-equal)
+ * occurrence of such an object (whether through a true cycle or through a shared (acyclic) reference) is rendered in the abbreviated {@code Object.toString()}
+ * format instead of being re-traversed. This keeps traversal cost linear in the size of the object graph; without it, shared references (reference "diamonds")
+ * would be re-traversed exponentially. An optional output-length limit can be set via {@link RecursiveToStringStyle.Builder#setMaxOutputLength(int)}; once the
+ * produced string reaches the limit, further nested objects are replaced by a {@code "...<truncated>"} marker.
  * </p>
  *
  * @since 3.2
@@ -71,7 +77,7 @@ public class RecursiveToStringStyle extends ToStringStyle {
         private int maxOutputLength;
 
         private Builder() {
-            this.maxOutputLength = 0;
+            // empty
         }
 
         @Override
@@ -125,11 +131,11 @@ public class RecursiveToStringStyle extends ToStringStyle {
      * Constructs a new instance with no output-length limit.
      */
     public RecursiveToStringStyle() {
-        this(RecursiveToStringStyle.builder());
+        this(builder());
     }
 
     private RecursiveToStringStyle(final Builder builder) {
-        this.maxOutputLength = builder.maxOutputLength;
+        this(builder.maxOutputLength);
     }
 
     /**
@@ -151,6 +157,7 @@ public class RecursiveToStringStyle extends ToStringStyle {
      * <ul>
      * <li><a href="https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html#jls-5.1.7">Boxed primitives</a>, see {@link ClassUtils#isPrimitiveWrapper(Class)}
      * <li>{@link String}</li>
+     * <li>{@link Enum} subclasses, including enum constants with class bodies</li>
      * <li>{@link Number} subclasses</li>
      * <li>{@link AtomicBoolean}</li>
      * <li>{@link MutableBoolean}</li>
@@ -163,6 +170,7 @@ public class RecursiveToStringStyle extends ToStringStyle {
         // @formatter:off
         return !ClassUtils.isPrimitiveWrapper(clazz) &&
                !String.class.equals(clazz) &&
+               !Enum.class.isAssignableFrom(clazz) &&
                !Number.class.isAssignableFrom(clazz) &&
                !AtomicBoolean.class.equals(clazz) &&
                !MutableBoolean.class.equals(clazz);
@@ -186,10 +194,19 @@ public class RecursiveToStringStyle extends ToStringStyle {
         appendDetail(buffer, fieldName, coll.toArray());
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>
+     * If {@code value} is {@code null}, appends the literal {@code "null"}.
+     * </p>
+     *
+     * @param value The value to add to the {@code toString}, may be {@code null}.
+     */
     @Override
     public void appendDetail(final StringBuffer buffer, final String fieldName, final Object value) {
         if (value != null && accept(value.getClass())) {
-            buffer.append(ReflectionToStringBuilder.toString(value, this));
+            appendRecursiveDetail(buffer, value);
         } else {
             super.appendDetail(buffer, fieldName, value);
         }
@@ -203,28 +220,40 @@ public class RecursiveToStringStyle extends ToStringStyle {
      * traversal. The outer builder retains the set between appends and releases it on completion. Values that this style would traverse structurally
      * (see {@link #accept(Class)}) are rendered in detail at most once; later identity-equal occurrences are appended in the abbreviated
      * {@code Object.toString()} format. This bounds the traversal to one visit per object, so shared (acyclic) references cannot cause exponential
-     * re-traversal. If an output-length limit was configured and the buffer has reached it, a {@code "...<truncated>"} marker is appended instead of the value.
+     * re-traversal. Once the buffer reaches the configured output-length limit, unvisited values are replaced with a {@code "...<truncated>"} marker
+     * and remain unvisited.
      * </p>
      */
     @Override
     protected void appendInternal(final StringBuffer buffer, final String fieldName, final Object value, final boolean detail) {
         final boolean owner = startStyleTraversal(buffer);
         try {
-            if (detail && value != null && accept(value.getClass())
-                    && !(value instanceof Number || value instanceof Boolean || value instanceof Character)) {
-                if (isVisited(value)) {
+            if (detail && value != null && accept(value.getClass()) && !isExcludedFromCycleDetection(value)) {
+                final Traversal traversal = getActiveTraversal();
+                final boolean limitReached = maxOutputLength > 0 && buffer.length() >= maxOutputLength;
+                final boolean alreadyVisited = limitReached ? traversal.contains(value) : !traversal.add(value);
+                if (alreadyVisited) {
                     appendCyclicObject(buffer, fieldName, value);
                     return;
                 }
-                if (maxOutputLength > 0 && buffer.length() >= maxOutputLength) {
+                if (limitReached) {
                     buffer.append(TRUNCATED_TEXT);
                     return;
                 }
-                markVisited(value);
             }
             super.appendInternal(buffer, fieldName, value, detail);
         } finally {
             endStyleTraversal(owner);
         }
+    }
+
+    /**
+     * Appends a value accepted for recursive formatting by {@link #accept(Class)}.
+     *
+     * @param buffer The buffer to populate.
+     * @param value The accepted value.
+     */
+    void appendRecursiveDetail(final StringBuffer buffer, final Object value) {
+        buffer.append(ReflectionToStringBuilder.toString(value, this));
     }
 }

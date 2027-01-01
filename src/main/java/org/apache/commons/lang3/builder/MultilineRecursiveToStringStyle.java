@@ -17,7 +17,6 @@
 
 package org.apache.commons.lang3.builder;
 
-import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -77,7 +76,7 @@ public class MultilineRecursiveToStringStyle extends RecursiveToStringStyle {
     private static final int INDENT = 2;
 
     /** Current indenting. */
-    private int spaces = 2;
+    private int spaces = INDENT;
 
     /**
      * Constructs a new instance.
@@ -88,106 +87,57 @@ public class MultilineRecursiveToStringStyle extends RecursiveToStringStyle {
 
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final boolean[] array) {
-        spaces += INDENT;
-        resetIndent();
-        super.appendDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
+        withIndent(() -> super.appendDetail(buffer, fieldName, array));
     }
 
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final byte[] array) {
-        spaces += INDENT;
-        resetIndent();
-        super.appendDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
+        withIndent(() -> super.appendDetail(buffer, fieldName, array));
     }
 
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final char[] array) {
-        spaces += INDENT;
-        resetIndent();
-        super.appendDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
+        withIndent(() -> super.appendDetail(buffer, fieldName, array));
     }
 
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final double[] array) {
-        spaces += INDENT;
-        resetIndent();
-        super.appendDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
+        withIndent(() -> super.appendDetail(buffer, fieldName, array));
     }
 
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final float[] array) {
-        spaces += INDENT;
-        resetIndent();
-        super.appendDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
+        withIndent(() -> super.appendDetail(buffer, fieldName, array));
     }
 
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final int[] array) {
-        spaces += INDENT;
-        resetIndent();
-        super.appendDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
+        withIndent(() -> super.appendDetail(buffer, fieldName, array));
     }
 
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final long[] array) {
-        spaces += INDENT;
-        resetIndent();
-        super.appendDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
-    }
-
-    @Override
-    public void appendDetail(final StringBuffer buffer, final String fieldName, final Object value) {
-        if (!ClassUtils.isPrimitiveWrapper(value.getClass()) && !String.class.equals(value.getClass())
-                && accept(value.getClass())) {
-            spaces += INDENT;
-            resetIndent();
-            buffer.append(ReflectionToStringBuilder.toString(value, this));
-            spaces -= INDENT;
-            resetIndent();
-        } else {
-            super.appendDetail(buffer, fieldName, value);
-        }
+        withIndent(() -> super.appendDetail(buffer, fieldName, array));
     }
 
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final Object[] array) {
-        spaces += INDENT;
-        resetIndent();
-        super.appendDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
+        withIndent(() -> super.appendDetail(buffer, fieldName, array));
     }
 
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final short[] array) {
-        spaces += INDENT;
-        resetIndent();
-        super.appendDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
+        withIndent(() -> super.appendDetail(buffer, fieldName, array));
+    }
+
+    @Override
+    void appendRecursiveDetail(final StringBuffer buffer, final Object value) {
+        withIndent(() -> super.appendRecursiveDetail(buffer, value));
     }
 
     @Override
     protected void reflectionAppendArrayDetail(final StringBuffer buffer, final String fieldName, final Object array) {
-        spaces += INDENT;
-        resetIndent();
-        super.reflectionAppendArrayDetail(buffer, fieldName, array);
-        spaces -= INDENT;
-        resetIndent();
+        withIndent(() -> super.reflectionAppendArrayDetail(buffer, fieldName, array));
     }
 
     /**
@@ -195,23 +145,32 @@ public class MultilineRecursiveToStringStyle extends RecursiveToStringStyle {
      * Must be invoked after changing the {@link #spaces} value.
      */
     private void resetIndent() {
-        setArrayStart("{" + System.lineSeparator() + spacer(spaces));
-        setArraySeparator("," + System.lineSeparator() + spacer(spaces));
-        setArrayEnd(System.lineSeparator() + spacer(spaces - INDENT) + "}");
+        final String indent = System.lineSeparator() + StringUtils.repeat(' ', spaces);
+        final String parentIndent = System.lineSeparator() + StringUtils.repeat(' ', spaces - INDENT);
+        final String separator = "," + indent;
+        setArrayStart("{" + indent);
+        setArraySeparator(separator);
+        setArrayEnd(parentIndent + "}");
 
-        setContentStart("[" + System.lineSeparator() + spacer(spaces));
-        setFieldSeparator("," + System.lineSeparator() + spacer(spaces));
-        setContentEnd(System.lineSeparator() + spacer(spaces - INDENT) + "]");
+        setContentStart("[" + indent);
+        setFieldSeparator(separator);
+        setContentEnd(parentIndent + "]");
     }
 
     /**
-     * Creates a StringBuilder responsible for the indenting.
+     * Runs the action one indentation level deeper and restores the previous indentation even if the action fails.
      *
-     * @param spaces how far to indent
-     * @return A StringBuilder with {spaces} leading space characters.
+     * @param action the action that appends the nested content.
      */
-    private String spacer(final int spaces) {
-        return StringUtils.repeat(' ', spaces);
+    private void withIndent(final Runnable action) {
+        spaces += INDENT;
+        try {
+            resetIndent();
+            action.run();
+        } finally {
+            spaces -= INDENT;
+            resetIndent();
+        }
     }
 
 }

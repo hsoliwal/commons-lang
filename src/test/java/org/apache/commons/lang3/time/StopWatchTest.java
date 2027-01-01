@@ -49,6 +49,22 @@ class StopWatchTest extends AbstractLangTest {
     private static final String ZERO_HOURS_PREFIX = "00:";
     private static final String ZERO_TIME_ELAPSED = "00:00:00.000";
 
+    private void assertResetAndStartClearsPreviousStopState(final StopWatch watch) {
+        assertNotNull(watch.getStopInstant());
+        watch.reset();
+        assertThrows(IllegalStateException.class, watch::getStopInstant);
+        assertThrows(IllegalStateException.class, watch::getStopTime);
+        watch.start();
+        assertNull(watch.getStopInstant());
+        assertEquals(0, watch.getStopTime());
+        assertTrue(watch.getSplits().isEmpty());
+        assertThrows(IllegalStateException.class, watch::getSplitDuration);
+        // Stopping again records the new session's stop time.
+        watch.stop();
+        assertNotNull(watch.getStopInstant());
+        assertEquals(watch.getStopInstant().toEpochMilli(), watch.getStopTime());
+    }
+
     /**
      * <p>
      * Creates a suspended StopWatch object which appears to have elapsed for the requested amount of time in nanoseconds.
@@ -339,6 +355,48 @@ class StopWatchTest extends AbstractLangTest {
     }
 
     @Test
+    void testResetAndStartClearsPreviousLabeledSplitState() {
+        final StopWatch watch = StopWatch.createStarted();
+        watch.split("previous session");
+        assertResetAndStartClearsPreviousStopState(watch);
+    }
+
+    @Test
+    void testResetAndStartClearsPreviousSplitState() {
+        final StopWatch watch = StopWatch.createStarted();
+        watch.split();
+        assertResetAndStartClearsPreviousStopState(watch);
+    }
+
+    @Test
+    void testResetAndStartClearsPreviousStopState() {
+        // A running watch that was never stopped has no stop time.
+        final StopWatch fresh = StopWatch.createStarted();
+        assertNull(fresh.getStopInstant());
+        assertEquals(0, fresh.getStopTime());
+        // A restarted watch must not report the stop time of its previous session.
+        final StopWatch watch = StopWatch.createStarted();
+        watch.stop();
+        assertResetAndStartClearsPreviousStopState(watch);
+    }
+
+    @Test
+    void testResetAndStartClearsPreviousSuspendedState() {
+        final StopWatch watch = StopWatch.createStarted();
+        watch.suspend();
+        assertResetAndStartClearsPreviousStopState(watch);
+    }
+
+    @Test
+    void testResetAndStartClearsPreviousSuspendedStopState() {
+        final StopWatch watch = StopWatch.createStarted();
+        watch.suspend();
+        assertNotNull(watch.getStopInstant());
+        watch.stop();
+        assertResetAndStartClearsPreviousStopState(watch);
+    }
+
+    @Test
     void testRun() throws Throwable {
         final StopWatch watch = new StopWatch();
         final AtomicInteger i = new AtomicInteger();
@@ -416,6 +474,36 @@ class StopWatchTest extends AbstractLangTest {
       watch.split();
       assertNotNull(watch.getStopTime());
       assertNotNull(watch.getStopInstant());
+    }
+
+    @Test
+    void testSplitsWithoutLabels() {
+        final StopWatch watch = StopWatch.createStarted();
+        final Instant startInstant = watch.getStartInstant();
+        watch.split();
+        final Duration firstDuration = watch.getSplitDuration();
+        watch.split();
+        final Duration secondDuration = watch.getSplitDuration();
+        watch.split();
+        final Duration thirdDuration = watch.getSplitDuration();
+
+        final List<StopWatch.Split> splits = watch.getSplits();
+        assertEquals(3, splits.size());
+        assertEquals("0", splits.get(0).getLabel());
+        assertEquals("1", splits.get(1).getLabel());
+        assertEquals("2", splits.get(2).getLabel());
+        assertEquals(firstDuration, splits.get(0).getDuration());
+        assertEquals(secondDuration, splits.get(1).getDuration());
+        assertEquals(thirdDuration, splits.get(2).getDuration());
+        assertTrue(firstDuration.compareTo(Duration.ZERO) >= 0);
+        assertTrue(secondDuration.compareTo(firstDuration) >= 0);
+        assertTrue(thirdDuration.compareTo(secondDuration) >= 0);
+        assertEquals(startInstant, watch.getStartInstant());
+        assertTrue(watch.isStarted());
+        assertFalse(watch.isSuspended());
+        watch.stop();
+        assertEquals(thirdDuration, watch.getSplitDuration());
+        assertTrue(watch.getDuration().compareTo(thirdDuration) >= 0);
     }
 
     @Test

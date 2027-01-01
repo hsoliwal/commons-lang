@@ -19,6 +19,7 @@ package org.apache.commons.lang3;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.Security;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
@@ -27,9 +28,2152 @@ import java.util.function.Supplier;
 import org.apache.commons.lang3.function.Suppliers;
 
 /**
- * Accesses current <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">System Property</a> names and values.
+ * Accesses system properties and the Java security properties for address caching.
+ * <p>
+ * The table lists property keys in alphabetical order, ignoring case. Follow a key to its source or a getter to its Javadoc.
+ * Getters return the configured values. The runtime may use a default even when the getter returns {@code null}.
+ * </p>
+ * <p>
+ * The ranges cover Java 8 (the minimum for this release of Commons Lang) through Java 27. A range includes both endpoints.
+ * A single version denotes one release line. For example, 11.0.17+ means Java 11 starting with update 11.0.17.
+ * The notation 8u indicates support in a Java 8 update when the first such update is uncertain. Backports vary by vendor.
+ * For entries marked "documented only", the range shows when the key appeared in documentation. The implementation may ignore it.
+ * </p>
+ * <p>
+ * See the Oracle JDK release notes for
+ * <a href="https://www.oracle.com/java/technologies/javase/8all-relnotes.html">8</a>,
+ * <a href="https://www.oracle.com/java/technologies/javase/11all-relnotes.html">11</a>,
+ * <a href="https://www.oracle.com/java/technologies/javase/17all-relnotes.html">17</a>,
+ * <a href="https://www.oracle.com/java/technologies/javase/21all-relnotes.html">21</a> and
+ * <a href="https://www.oracle.com/java/technologies/javase/25all-relnotes.html">25</a> for details about backports.
+ * </p>
+ * <table class="striped" style="overflow-wrap: anywhere;">
+ * <caption>System and security properties by key</caption>
+ * <thead>
+ * <tr>
+ * <th scope="col" style="text-align: left;">Property key</th>
+ * <th scope="col">Getter</th>
+ * <th scope="col">Java versions</th>
+ * <th scope="col">Description</th>
+ * </tr>
+ * </thead>
+ * <tbody>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.desktop/java/awt/TrayIcon.html#apple.awt.enableTemplateImages">
+ *       <code>apple.awt.enableTemplateImages</code></a></th>
+ *   <td>{@link #getAppleAwtEnableTemplateImages()}</td>
+ *   <td>17&ndash;27</td>
+ *   <td>Use template images for macOS tray icons.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/javase/8/docs/api/java/awt/Toolkit.html">
+ *       <code>awt.toolkit</code></a></th>
+ *   <td>{@link #getAwtToolkit()}</td>
+ *   <td>8&ndash;12</td>
+ *   <td>Legacy AWT toolkit implementation class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.naming/module-summary.html#com.sun.jndi.ldap.object.trustSerialData">
+ *       <code>com.sun.jndi.ldap.object.trustSerialData</code></a></th>
+ *   <td>{@link #getComSunJndiLdapObjectTrustSerialData()}</td>
+ *   <td>8u291+, 11.0.11+, 16.0.1+, 17&ndash;27</td>
+ *   <td>Allow deserialization of Java objects from LDAP.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/com/sun/net/httpserver/spi/HttpServerProvider.html#com.sun.net.httpserver.HttpServerProvider">
+ *       <code>com.sun.net.httpserver.HttpServerProvider</code></a></th>
+ *   <td>{@link #getComSunNetHttpServerHttpServerProvider()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>HTTP server provider class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>com.sun.net.ssl.checkRevocation</code></a></th>
+ *   <td>{@link #getComSunNetSslCheckRevocation()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Check certificate revocation in JSSE.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-ED23411A-B4AA-4E46-A5E9-619A0CF30151">
+ *       <code>com.sun.security.enableCRLDP</code></a></th>
+ *   <td>{@link #getComSunSecurityEnableCrldp()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Enable CRL distribution points in the PKIX provider.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#file.encoding">
+ *       <code>file.encoding</code></a></th>
+ *   <td>{@link #getFileEncoding()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default character encoding.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#file.separator">
+ *       <code>file.separator</code></a></th>
+ *   <td>{@link #getFileSeparator()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>File name separator.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#ftp.nonProxyHosts">
+ *       <code>ftp.nonProxyHosts</code></a></th>
+ *   <td>{@link #getFtpNonProxyHost()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Hosts that bypass the FTP proxy.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#ftp.proxyHost">
+ *       <code>ftp.proxyHost</code></a></th>
+ *   <td>{@link #getFtpProxyHost()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>FTP proxy host.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#ftp.proxyPort">
+ *       <code>ftp.proxyPort</code></a></th>
+ *   <td>{@link #getFtpProxyPort()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>FTP proxy port.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.agent">
+ *       <code>http.agent</code></a></th>
+ *   <td>{@link #getHttpAgent()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>User agent prefix for HTTP requests.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/22/docs/api/java.base/java/net/doc-files/net-properties.html#http.auth.digest.cnonceRepeat">
+ *       <code>http.auth.digest.cnonceRepeat</code></a></th>
+ *   <td>{@link #getHttpAuthDigestCnonceRepeat()}</td>
+ *   <td>8&ndash;22</td>
+ *   <td>Legacy Digest nonce reuse count (documented only).</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.auth.digest.reEnabledAlgorithms">
+ *       <code>http.auth.digest.reEnabledAlgorithms</code></a></th>
+ *   <td>{@link #getHttpAuthDigestReenabledAlgorithms()}</td>
+ *   <td>19&ndash;27</td>
+ *   <td>Disabled algorithms to allow for HTTP Digest authentication.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.auth.digest.validateProxy">
+ *       <code>http.auth.digest.validateProxy</code></a></th>
+ *   <td>{@link #getHttpAuthDigestValidateProxy()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Validate HTTP Digest responses from proxies.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.auth.digest.validateServer">
+ *       <code>http.auth.digest.validateServer</code></a></th>
+ *   <td>{@link #getHttpAuthDigestValidateServer()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Validate HTTP Digest responses from servers.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.auth.ntlm.domain">
+ *       <code>http.auth.ntlm.domain</code></a></th>
+ *   <td>{@link #getHttpAuthNtlmDomain()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default domain for NTLM authentication.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.keepAlive">
+ *       <code>http.keepAlive</code></a></th>
+ *   <td>{@link #getHttpKeepAlive()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Reuse HTTP connections.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.keepAlive.time.proxy">
+ *       <code>http.keepAlive.time.proxy</code></a></th>
+ *   <td>{@link #getHttpKeepAliveTimeProxy()}</td>
+ *   <td>8u361+, 11.0.17+, 17.0.5+, 19&ndash;27</td>
+ *   <td>HTTP proxy connection idle timeout in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.keepAlive.time.server">
+ *       <code>http.keepAlive.time.server</code></a></th>
+ *   <td>{@link #getHttpKeepAliveTimeServer()}</td>
+ *   <td>8u361+, 11.0.17+, 17.0.5+, 19&ndash;27</td>
+ *   <td>HTTP server connection idle timeout in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.maxConnections">
+ *       <code>http.maxConnections</code></a></th>
+ *   <td>{@link #getHttpMaxConnections()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum idle HTTP connections per destination.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.maxRedirects">
+ *       <code>http.maxRedirects</code></a></th>
+ *   <td>{@link #getHttpMaxRedirects()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum automatic HTTP redirects.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.nonProxyHosts">
+ *       <code>http.nonProxyHosts</code></a></th>
+ *   <td>{@link #getHttpNonProxyHosts()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Hosts that bypass the HTTP and HTTPS proxy.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.proxyHost">
+ *       <code>http.proxyHost</code></a></th>
+ *   <td>{@link #getHttpProxyHost()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>HTTP proxy host.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#http.proxyPort">
+ *       <code>http.proxyPort</code></a></th>
+ *   <td>{@link #getHttpProxyPort()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>HTTP proxy port.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>https.cipherSuites</code></a></th>
+ *   <td>{@link #getHttpsCipherSuites()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default HTTPS cipher suites.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>https.protocols</code></a></th>
+ *   <td>{@link #getHttpsProtocols()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default HTTPS handshake protocols.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#https.proxyHost">
+ *       <code>https.proxyHost</code></a></th>
+ *   <td>{@link #getHttpsProxyHost()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>HTTPS proxy host.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#https.proxyPort">
+ *       <code>https.proxyPort</code></a></th>
+ *   <td>{@link #getHttpsProxyPort()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>HTTPS proxy port.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://www.ibm.com/docs/en/sdk-java-technology/8?topic=reference-environment-variables">
+ *       <code>java.awt.fonts</code></a></th>
+ *   <td>{@link #getJavaAwtFonts()}</td>
+ *   <td>8</td>
+ *   <td>Font directory on Windows (IBM SDK).</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://github.com/openjdk/jdk8u/blob/master/jdk/src/share/classes/java/awt/GraphicsEnvironment.java#L96">
+ *       <code>java.awt.graphicsenv</code></a></th>
+ *   <td>{@link #getJavaAwtGraphicsenv()}</td>
+ *   <td>8&ndash;12</td>
+ *   <td>Legacy AWT graphics environment class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/javase/8/docs/api/java/awt/Toolkit.html">
+ *       <code>java.awt.headless</code></a></th>
+ *   <td>{@link #getJavaAwtHeadless()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Run AWT without a display, keyboard or mouse.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://github.com/openjdk/jdk8u/blob/master/jdk/src/share/classes/java/awt/print/PrinterJob.java#L80">
+ *       <code>java.awt.printerjob</code></a></th>
+ *   <td>{@link #getJavaAwtPrinterjob()}</td>
+ *   <td>8&ndash;11</td>
+ *   <td>Legacy AWT printer job class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.class.path">
+ *       <code>java.class.path</code></a></th>
+ *   <td>{@link #getJavaClassPath()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Application class path.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.class.version">
+ *       <code>java.class.version</code></a></th>
+ *   <td>{@link #getJavaClassVersion()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Class file format version.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/20/docs/api/java.base/java/lang/System.html#java.compiler">
+ *       <code>java.compiler</code></a></th>
+ *   <td>{@link #getJavaCompiler()}</td>
+ *   <td>8&ndash;20</td>
+ *   <td>Legacy JIT compiler setting. In HotSpot, {@code NONE} or an empty value requested interpreted execution.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/ContentHandler.html#java.content.handler.pkgs">
+ *       <code>java.content.handler.pkgs</code></a></th>
+ *   <td>{@link #getJavaContentHandlerPkgs()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Packages searched for content handlers.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/javase/8/docs/technotes/guides/standards/index.html">
+ *       <code>java.endorsed.dirs</code></a></th>
+ *   <td>{@link #getJavaEndorsedDirs()}</td>
+ *   <td>8</td>
+ *   <td>Directories for endorsed standards overrides.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/javase/8/docs/api/java/lang/System.html">
+ *       <code>java.ext.dirs</code></a></th>
+ *   <td>{@link #getJavaExtDirs()}</td>
+ *   <td>8</td>
+ *   <td>Installed extension directories.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.home">
+ *       <code>java.home</code></a></th>
+ *   <td>{@link #getJavaHome()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Java installation directory.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.io.tmpdir">
+ *       <code>java.io.tmpdir</code></a></th>
+ *   <td>{@link #getJavaIoTmpdir()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default temporary directory.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.library.path">
+ *       <code>java.library.path</code></a></th>
+ *   <td>{@link #getJavaLibraryPath()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Search path for native libraries.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/spi/LocaleServiceProvider.html#java.locale.providers">
+ *       <code>java.locale.providers</code></a></th>
+ *   <td>{@link #getJavaLocaleProviders()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Locale service provider search order.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/26/docs/api/java.base/java/util/Locale.html#java.locale.useOldISOCodes">
+ *       <code>java.locale.useOldISOCodes</code></a></th>
+ *   <td>{@link #getJavaLocaleUseOldIsoCodes()}</td>
+ *   <td>17&ndash;26</td>
+ *   <td>Use legacy language codes for Hebrew, Indonesian and Yiddish.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#java.net.preferIPv4Stack">
+ *       <code>java.net.preferIPv4Stack</code></a></th>
+ *   <td>{@link #getJavaNetPreferIpv4Stack()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Use IPv4 sockets only.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#java.net.preferIPv6Addresses">
+ *       <code>java.net.preferIPv6Addresses</code></a></th>
+ *   <td>{@link #getJavaNetPreferIpv6Addresses()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Prefer IPv6 addresses when resolving host names.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/22/docs/api/java.base/java/net/doc-files/net-properties.html#java.net.socks.password">
+ *       <code>java.net.socks.password</code></a></th>
+ *   <td>{@link #getJavaNetSocksPassword()}</td>
+ *   <td>8&ndash;22</td>
+ *   <td>Fallback SOCKS password (documented only).</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/22/docs/api/java.base/java/net/doc-files/net-properties.html#java.net.socks.username">
+ *       <code>java.net.socks.username</code></a></th>
+ *   <td>{@link #getJavaNetSocksUserName()}</td>
+ *   <td>8&ndash;22</td>
+ *   <td>Fallback SOCKS user name (documented only).</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#java.net.useSystemProxies">
+ *       <code>java.net.useSystemProxies</code></a></th>
+ *   <td>{@link #getJavaNetUseSystemProxies()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Use operating system proxy settings.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/nio/channels/AsynchronousChannelGroup.html#java.nio.channels.DefaultThreadPool.initialSize">
+ *       <code>java.nio.channels.DefaultThreadPool.initialSize</code></a></th>
+ *   <td>{@link #getJavaNioChannelsDefaultThreadPoolInitialSize()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Initial size of the default asynchronous channel thread pool.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/nio/channels/AsynchronousChannelGroup.html#java.nio.channels.DefaultThreadPool.threadFactory">
+ *       <code>java.nio.channels.DefaultThreadPool.threadFactory</code></a></th>
+ *   <td>{@link #getJavaNioChannelsDefaultThreadPoolThreadFactory()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Thread factory for the default asynchronous channel group.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/nio/channels/spi/AsynchronousChannelProvider.html#java.nio.channels.spi.AsynchronousChannelProvider">
+ *       <code>java.nio.channels.spi.AsynchronousChannelProvider</code></a></th>
+ *   <td>{@link #getJavaNioChannelsSpiAsynchronousChannelProvider()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Asynchronous channel provider class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/nio/channels/spi/SelectorProvider.html#java.nio.channels.spi.SelectorProvider">
+ *       <code>java.nio.channels.spi.SelectorProvider</code></a></th>
+ *   <td>{@link #getJavaNioChannelsSpiSelectorProvider()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Selector provider class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/nio/file/spi/FileSystemProvider.html#java.nio.file.spi.DefaultFileSystemProvider">
+ *       <code>java.nio.file.spi.DefaultFileSystemProvider</code></a></th>
+ *   <td>{@link #getJavaNioFileSpiDefaultFileSystemProvider()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default file system provider classes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/Properties.html#java.properties.date">
+ *       <code>java.properties.date</code></a></th>
+ *   <td>{@link #getJavaPropertiesDate()}</td>
+ *   <td>18&ndash;27</td>
+ *   <td>Date comment written by {@code Properties.store}.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/URL.html#java.protocol.handler.pkgs">
+ *       <code>java.protocol.handler.pkgs</code></a></th>
+ *   <td>{@link #getJavaProtocolHandlerPkgs()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Packages searched for URL protocol handlers.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.rmi/java/rmi/server/RMIClassLoader.html#java.rmi.server.codebase">
+ *       <code>java.rmi.server.codebase</code></a></th>
+ *   <td>{@link #getJavaRmiServerCodebase()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Codebase for classes exported through RMI.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.rmi/java/rmi/server/RMISocketFactory.html#java.rmi.server.hostname">
+ *       <code>java.rmi.server.hostname</code></a></th>
+ *   <td>{@link #getJavaRmiServerHostName()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Host name advertised in remote references.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.rmi/java/rmi/server/ObjID.html#java.rmi.server.randomIDs">
+ *       <code>java.rmi.server.randomIDs</code></a></th>
+ *   <td>{@link #getJavaRmiServerRandomIds()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Generate random RMI object identifiers.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.rmi/java/rmi/server/RMIClassLoader.html#java.rmi.server.RMIClassLoaderSpi">
+ *       <code>java.rmi.server.RMIClassLoaderSpi</code></a></th>
+ *   <td>{@link #getJavaRmiServerRmiClassLoaderSpi()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>RMI class loader provider class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://github.com/openjdk/jdk/blob/jdk-27-ga/src/java.base/share/classes/java/lang/VersionProps.java.template#L105">
+ *       <code>java.runtime.name</code></a></th>
+ *   <td>{@link #getJavaRuntimeName()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Runtime environment name.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://github.com/openjdk/jdk/blob/jdk-27-ga/src/java.base/share/classes/java/lang/VersionProps.java.template#L104">
+ *       <code>java.runtime.version</code></a></th>
+ *   <td>{@link #getJavaRuntimeVersion()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Runtime environment version.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.security.auth/com/sun/security/auth/login/ConfigFile.html#java.security.auth.login.config">
+ *       <code>java.security.auth.login.config</code></a></th>
+ *   <td>{@link #getJavaSecurityAuthLoginConfig()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>JAAS login configuration location.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/security/doc-files/debug-system-property.html#java.security.debug">
+ *       <code>java.security.debug</code></a></th>
+ *   <td>{@link #getJavaSecurityDebug()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Security debug options.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.security.jgss/javax/security/auth/kerberos/package-summary.html#java.security.krb5.conf">
+ *       <code>java.security.krb5.conf</code></a></th>
+ *   <td>{@link #getJavaSecurityKerberosConf()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Kerberos configuration file.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.security.jgss/javax/security/auth/kerberos/package-summary.html#java.security.krb5.kdc">
+ *       <code>java.security.krb5.kdc</code></a></th>
+ *   <td>{@link #getJavaSecurityKerberosKdc()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default Kerberos key distribution center.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.security.jgss/javax/security/auth/kerberos/package-summary.html#java.security.krb5.realm">
+ *       <code>java.security.krb5.realm</code></a></th>
+ *   <td>{@link #getJavaSecurityKerberosRealm()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default Kerberos realm.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/23/docs/api/java.base/java/lang/SecurityManager.html#java.security.manager">
+ *       <code>java.security.manager</code></a></th>
+ *   <td>{@link #getJavaSecurityManager()}</td>
+ *   <td>8&ndash;23</td>
+ *   <td>Security manager selection and installation policy.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.specification.maintenance.version">
+ *       <code>java.specification.maintenance.version</code></a></th>
+ *   <td>{@link #getJavaSpecificationMaintenanceVersion()}</td>
+ *   <td>8u351+, 11.0.20+, 17.0.13+, 19&ndash;27</td>
+ *   <td>Optional Java SE maintenance release number.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.specification.name">
+ *       <code>java.specification.name</code></a></th>
+ *   <td>{@link #getJavaSpecificationName()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Runtime specification name.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.specification.vendor">
+ *       <code>java.specification.vendor</code></a></th>
+ *   <td>{@link #getJavaSpecificationVendor()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Runtime specification vendor.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.specification.version">
+ *       <code>java.specification.version</code></a></th>
+ *   <td>{@link #getJavaSpecificationVersion()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Runtime specification version.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/ClassLoader.html#java.system.class.loader">
+ *       <code>java.system.class.loader</code></a></th>
+ *   <td>{@link #getJavaSystemClassLoader()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>System class loader implementation.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/time/zone/ZoneRulesProvider.html#java.time.zone.DefaultZoneRulesProvider">
+ *       <code>java.time.zone.DefaultZoneRulesProvider</code></a></th>
+ *   <td>{@link #getJavaTimeZoneDefaultZoneRulesProvider()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default time zone rules provider.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/concurrent/ForkJoinPool.html#java.util.concurrent.ForkJoinPool.common.exceptionHandler">
+ *       <code>java.util.concurrent.ForkJoinPool.common.exceptionHandler</code></a></th>
+ *   <td>{@link #getJavaUtilConcurrentForkJoinPoolCommonExceptionHandler()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Uncaught exception handler for the common fork/join pool.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/concurrent/ForkJoinPool.html#java.util.concurrent.ForkJoinPool.common.maximumSpares">
+ *       <code>java.util.concurrent.ForkJoinPool.common.maximumSpares</code></a></th>
+ *   <td>{@link #getJavaUtilConcurrentForkJoinPoolCommonMaximumSpares()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Maximum spare threads in the common fork/join pool.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/concurrent/ForkJoinPool.html#java.util.concurrent.ForkJoinPool.common.parallelism">
+ *       <code>java.util.concurrent.ForkJoinPool.common.parallelism</code></a></th>
+ *   <td>{@link #getJavaUtilConcurrentForkJoinPoolCommonParallelism()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Target parallelism of the common fork/join pool.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/concurrent/ForkJoinPool.html#java.util.concurrent.ForkJoinPool.common.threadFactory">
+ *       <code>java.util.concurrent.ForkJoinPool.common.threadFactory</code></a></th>
+ *   <td>{@link #getJavaUtilConcurrentForkJoinPoolCommonThreadFactory()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Worker thread factory for the common fork/join pool.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/Currency.html#java.util.currency.data">
+ *       <code>java.util.currency.data</code></a></th>
+ *   <td>{@link #getJavaUtilCurrencyData()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Currency data override file.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.logging/java/util/logging/LogManager.html#java.util.logging.config.class">
+ *       <code>java.util.logging.config.class</code></a></th>
+ *   <td>{@link #getJavaUtilLoggingConfigClass()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Logging configuration class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.logging/java/util/logging/LogManager.html#java.util.logging.config.file">
+ *       <code>java.util.logging.config.file</code></a></th>
+ *   <td>{@link #getJavaUtilLoggingConfigFile()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Logging configuration file.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.logging/java/util/logging/SimpleFormatter.html#java.util.logging.SimpleFormatter.format">
+ *       <code>java.util.logging.SimpleFormatter.format</code></a></th>
+ *   <td>{@link #getJavaUtilLoggingSimpleFormatterFormat()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Format string for log records.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.prefs/java/util/prefs/Preferences.html#java.util.prefs.PreferencesFactory">
+ *       <code>java.util.prefs.PreferencesFactory</code></a></th>
+ *   <td>{@link #getJavaUtilPrefsPreferencesFactory()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Preferences factory class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/PropertyResourceBundle.html#java.util.PropertyResourceBundle.encoding">
+ *       <code>java.util.PropertyResourceBundle.encoding</code></a></th>
+ *   <td>{@link #getJavaUtilPropertyResourceBundleEncoding()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Encoding for property resource bundles.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.vendor">
+ *       <code>java.vendor</code></a></th>
+ *   <td>{@link #getJavaVendor()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Runtime vendor.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.vendor.url">
+ *       <code>java.vendor.url</code></a></th>
+ *   <td>{@link #getJavaVendorUrl()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Runtime vendor URL.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.vendor.version">
+ *       <code>java.vendor.version</code></a></th>
+ *   <td>{@link #getJavaVendorVersion()}</td>
+ *   <td>10&ndash;27</td>
+ *   <td>Vendor-specific runtime version.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.version">
+ *       <code>java.version</code></a></th>
+ *   <td>{@link #getJavaVersion()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Java runtime version.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.version.date">
+ *       <code>java.version.date</code></a></th>
+ *   <td>{@link #getJavaVersionDate()}</td>
+ *   <td>10&ndash;27</td>
+ *   <td>Runtime release date.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://github.com/openjdk/jdk/blob/jdk-27-ga/src/java.base/share/classes/java/lang/VersionProps.java.template#L228">
+ *       <code>java.vm.info</code></a></th>
+ *   <td>{@link #getJavaVmInfo()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Virtual machine mode and configuration.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.vm.name">
+ *       <code>java.vm.name</code></a></th>
+ *   <td>{@link #getJavaVmName()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Virtual machine name.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.vm.specification.name">
+ *       <code>java.vm.specification.name</code></a></th>
+ *   <td>{@link #getJavaVmSpecificationName()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Virtual machine specification name.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.vm.specification.vendor">
+ *       <code>java.vm.specification.vendor</code></a></th>
+ *   <td>{@link #getJavaVmSpecificationVendor()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Virtual machine specification vendor.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.vm.specification.version">
+ *       <code>java.vm.specification.version</code></a></th>
+ *   <td>{@link #getJavaVmSpecificationVersion()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Virtual machine specification version.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.vm.vendor">
+ *       <code>java.vm.vendor</code></a></th>
+ *   <td>{@link #getJavaVmVendor()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Virtual machine vendor.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#java.vm.version">
+ *       <code>java.vm.version</code></a></th>
+ *   <td>{@link #getJavaVmVersion()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Virtual machine version.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#java.xml.config.file">
+ *       <code>java.xml.config.file</code></a></th>
+ *   <td>{@link #getJavaXmlConfigFile()}</td>
+ *   <td>21&ndash;27</td>
+ *   <td>JAXP configuration file.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.desktop/java/awt/Toolkit.html#javax.accessibility.assistive_technologies">
+ *       <code>javax.accessibility.assistive_technologies</code></a></th>
+ *   <td>{@link #getJavaxAccessibilityAssistiveTechnologies()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Assistive technologies loaded by AWT.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-31B7E142-B874-46E9-8DD0-4E18EC0EB2CF">
+ *       <code>javax.net.debug</code></a></th>
+ *   <td>{@link #getJavaxNetDebug()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>JSSE debug options.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>javax.net.ssl.keyStore</code></a></th>
+ *   <td>{@link #getJavaxNetSslKeyStore()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default key store location.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>javax.net.ssl.keyStorePassword</code></a></th>
+ *   <td>{@link #getJavaxNetSslKeyStorePassword()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default key store password (sensitive).</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>javax.net.ssl.keyStoreProvider</code></a></th>
+ *   <td>{@link #getJavaxNetSslKeyStoreProvider()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default key store provider.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>javax.net.ssl.keyStoreType</code></a></th>
+ *   <td>{@link #getJavaxNetSslKeyStoreType()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default key store type.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/javax/net/ssl/SSLSessionContext.html#javax.net.ssl.sessionCacheSize">
+ *       <code>javax.net.ssl.sessionCacheSize</code></a></th>
+ *   <td>{@link #getJavaxNetSslSessionCacheSize()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum cached SSL sessions.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>javax.net.ssl.trustStore</code></a></th>
+ *   <td>{@link #getJavaxNetSslTrustStore()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default trust store location.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>javax.net.ssl.trustStorePassword</code></a></th>
+ *   <td>{@link #getJavaxNetSslTrustStorePassword()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default trust store password (sensitive).</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>javax.net.ssl.trustStoreProvider</code></a></th>
+ *   <td>{@link #getJavaxNetSslTrustStoreProvider()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default trust store provider.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>javax.net.ssl.trustStoreType</code></a></th>
+ *   <td>{@link #getJavaxNetSslTrustStoreType()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default trust store type.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.rmi/javax/rmi/ssl/SslRMIClientSocketFactory.html#javax.rmi.ssl.client.enabledCipherSuites">
+ *       <code>javax.rmi.ssl.client.enabledCipherSuites</code></a></th>
+ *   <td>{@link #getJavaxRmiSslClientEnabledCipherSuites()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Cipher suites enabled for RMI SSL client sockets.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.rmi/javax/rmi/ssl/SslRMIClientSocketFactory.html#javax.rmi.ssl.client.enabledProtocols">
+ *       <code>javax.rmi.ssl.client.enabledProtocols</code></a></th>
+ *   <td>{@link #getJavaxRmiSslClientEnabledProtocols()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Protocols enabled for RMI SSL client sockets.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.security.jgss/org/ietf/jgss/package-summary.html#javax.security.auth.useSubjectCredsOnly">
+ *       <code>javax.security.auth.useSubjectCredsOnly</code></a></th>
+ *   <td>{@link #getJavaxSecurityAuthUseSubjectCredsOnly()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Restrict GSS credential lookup to the current subject.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.smartcardio/javax/smartcardio/TerminalFactory.html#javax.smartcardio.TerminalFactory.DefaultType">
+ *       <code>javax.smartcardio.TerminalFactory.DefaultType</code></a></th>
+ *   <td>{@link #getJavaxSmartCardIoTerminalFactoryDefaultType()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default smart card terminal factory type.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.sql/java/sql/DriverManager.html#jdbc.drivers">
+ *       <code>jdbc.drivers</code></a></th>
+ *   <td>{@link #getJdbcDrivers()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>JDBC driver classes to load.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/security/KeyStore.html#jdk.crypto.disabledAlgorithms-4">
+ *       <code>jdk.crypto.disabledAlgorithms</code></a></th>
+ *   <td>{@link #getJdkCryptoDisabledAlgorithms()}</td>
+ *   <td>8u491+, 11.0.31+, 17.0.19+, 21.0.11+, 25.0.3+, 26&ndash;27</td>
+ *   <td>System property overriding the list of disabled cryptographic algorithms.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.http.auth.proxying.disabledSchemes">
+ *       <code>jdk.http.auth.proxying.disabledSchemes</code></a></th>
+ *   <td>{@link #getJdkHttpAuthProxyingDisabledSchemes()}</td>
+ *   <td>8u111+, 9&ndash;27</td>
+ *   <td>Authentication schemes disabled for HTTP proxies.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.http.auth.tunneling.disabledSchemes">
+ *       <code>jdk.http.auth.tunneling.disabledSchemes</code></a></th>
+ *   <td>{@link #getJdkHttpAuthTunnelingDisabledSchemes()}</td>
+ *   <td>8u111+, 9&ndash;27</td>
+ *   <td>Authentication schemes disabled for HTTP proxy tunnels.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.http.maxHeaderSize">
+ *       <code>jdk.http.maxHeaderSize</code></a></th>
+ *   <td>{@link #getJdkHttpMaxHeaderSize()}</td>
+ *   <td>8u431+, 11.0.25+, 17.0.13+, 21.0.5+, 23.0.1+, 24&ndash;27</td>
+ *   <td>Maximum HTTP response header size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.allowRestrictedHeaders">
+ *       <code>jdk.httpclient.allowRestrictedHeaders</code></a></th>
+ *   <td>{@link #getJdkHttpClientAllowRestrictedHeaders()}</td>
+ *   <td>11.0.14+, 12&ndash;27</td>
+ *   <td>Restricted request headers the HTTP client may set.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.auth.retrylimit">
+ *       <code>jdk.httpclient.auth.retrylimit</code></a></th>
+ *   <td>{@link #getJdkHttpClientAuthRetryLimit()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>HTTP Basic authentication retry limit.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.bufsize">
+ *       <code>jdk.httpclient.bufsize</code></a></th>
+ *   <td>{@link #getJdkHttpClientBufSize()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>HTTP client transfer buffer size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.connectionPoolSize">
+ *       <code>jdk.httpclient.connectionPoolSize</code></a></th>
+ *   <td>{@link #getJdkHttpClientConnectionPoolSize()}</td>
+ *   <td>11&ndash;27</td>
+ *   <td>Maximum cached HTTP/1.1 connections.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.connectionWindowSize">
+ *       <code>jdk.httpclient.connectionWindowSize</code></a></th>
+ *   <td>{@link #getJdkHttpClientConnectionWindowSize()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>HTTP/2 connection flow control window in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.disableRetryConnect">
+ *       <code>jdk.httpclient.disableRetryConnect</code></a></th>
+ *   <td>{@link #getJdkHttpClientDisableRetryConnect()}</td>
+ *   <td>11&ndash;27</td>
+ *   <td>Disable automatic retries after connection failures.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.enableAllMethodRetry">
+ *       <code>jdk.httpclient.enableAllMethodRetry</code></a></th>
+ *   <td>{@link #getJdkHttpClientEnableAllMethodRetry()}</td>
+ *   <td>11&ndash;27</td>
+ *   <td>Allow retries of non-idempotent requests.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.enablepush">
+ *       <code>jdk.httpclient.enablepush</code></a></th>
+ *   <td>{@link #getJdkHttpClientEnablePush()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Enable HTTP/2 server push.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.hpack.maxheadertablesize">
+ *       <code>jdk.httpclient.hpack.maxheadertablesize</code></a></th>
+ *   <td>{@link #getJdkHttpClientHpackMaxHeaderTableSize()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Maximum HPACK header table size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.HttpClient.log">
+ *       <code>jdk.httpclient.HttpClient.log</code></a></th>
+ *   <td>{@link #getJdkHttpClientHttpClientLog()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>HTTP client events to log.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.keepalive.timeout">
+ *       <code>jdk.httpclient.keepalive.timeout</code></a></th>
+ *   <td>{@link #getJdkHttpClientKeepAliveTimeout()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>HTTP client idle connection timeout in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.keepalive.timeout.h2">
+ *       <code>jdk.httpclient.keepalive.timeout.h2</code></a></th>
+ *   <td>{@link #getJdkHttpClientKeepAliveTimeoutH2()}</td>
+ *   <td>20&ndash;27</td>
+ *   <td>HTTP/2 idle connection timeout in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.keepalive.timeout.h3">
+ *       <code>jdk.httpclient.keepalive.timeout.h3</code></a></th>
+ *   <td>{@link #getJdkHttpClientKeepAliveTimeoutH3()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>HTTP/3 idle connection timeout in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.maxframesize">
+ *       <code>jdk.httpclient.maxframesize</code></a></th>
+ *   <td>{@link #getJdkHttpClientMaxFrameSize()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Maximum HTTP/2 frame size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.maxLiteralWithIndexing">
+ *       <code>jdk.httpclient.maxLiteralWithIndexing</code></a></th>
+ *   <td>{@link #getJdkHttpClientMaxLiteralWithIndexing()}</td>
+ *   <td>11.0.25+, 17.0.13+, 21.0.5+, 23.0.1+, 24&ndash;27</td>
+ *   <td>Maximum header fields with incremental indexing.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.maxNonFinalResponses">
+ *       <code>jdk.httpclient.maxNonFinalResponses</code></a></th>
+ *   <td>{@link #getJdkHttpClientMaxNonFinalResponses()}</td>
+ *   <td>11.0.25+, 17.0.13+, 21.0.5+, 23.0.1+, 24&ndash;27</td>
+ *   <td>Maximum interim responses per request.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.maxstreams">
+ *       <code>jdk.httpclient.maxstreams</code></a></th>
+ *   <td>{@link #getJdkHttpClientMaxStreams()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Maximum concurrent push streams.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.qpack.decoderMaxTableCapacity">
+ *       <code>jdk.httpclient.qpack.decoderMaxTableCapacity</code></a></th>
+ *   <td>{@link #getJdkHttpClientQpackDecoderMaxTableCapacity()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>Maximum QPACK decoder table size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.qpack.encoderTableCapacityLimit">
+ *       <code>jdk.httpclient.qpack.encoderTableCapacityLimit</code></a></th>
+ *   <td>{@link #getJdkHttpClientQpackEncoderTableCapacityLimit()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>QPACK encoder table size limit in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.defaultMTU">
+ *       <code>jdk.httpclient.quic.defaultMTU</code></a></th>
+ *   <td>{@link #getJdkHttpClientQuicDefaultMtu()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>Default QUIC maximum transmission unit in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxBytesInFlight">
+ *       <code>jdk.httpclient.quic.maxBytesInFlight</code></a></th>
+ *   <td>{@link #getJdkHttpClientQuicMaxBytesInFlight()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>Maximum unacknowledged QUIC bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxInitialData">
+ *       <code>jdk.httpclient.quic.maxInitialData</code></a></th>
+ *   <td>{@link #getJdkHttpClientQuicMaxInitialData()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>Initial QUIC connection flow control limit in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxInitialTimeout">
+ *       <code>jdk.httpclient.quic.maxInitialTimeout</code></a></th>
+ *   <td>{@link #getJdkHttpClientQuicMaxInitialTimeout()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>Initial QUIC response timeout in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxStreamInitialData">
+ *       <code>jdk.httpclient.quic.maxStreamInitialData</code></a></th>
+ *   <td>{@link #getJdkHttpClientQuicMaxStreamInitialData()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>Initial QUIC stream flow control limit in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.receiveBufferSize">
+ *       <code>jdk.httpclient.quic.receiveBufferSize</code></a></th>
+ *   <td>{@link #getJdkHttpClientQuicReceiveBufferSize()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>QUIC UDP receive buffer size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.sendBufferSize">
+ *       <code>jdk.httpclient.quic.sendBufferSize</code></a></th>
+ *   <td>{@link #getJdkHttpClientQuicSendBufferSize()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>QUIC UDP send buffer size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.receiveBufferSize">
+ *       <code>jdk.httpclient.receiveBufferSize</code></a></th>
+ *   <td>{@link #getJdkHttpClientReceiveBufferSize()}</td>
+ *   <td>10&ndash;27</td>
+ *   <td>HTTP client socket receive buffer size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.redirects.retrylimit">
+ *       <code>jdk.httpclient.redirects.retrylimit</code></a></th>
+ *   <td>{@link #getJdkHttpClientRedirectsRetryLimit()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Request attempt limit for redirects and failures.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.sendBufferSize">
+ *       <code>jdk.httpclient.sendBufferSize</code></a></th>
+ *   <td>{@link #getJdkHttpClientSendBufferSize()}</td>
+ *   <td>17&ndash;27</td>
+ *   <td>HTTP client socket send buffer size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.websocket.writeBufferSize">
+ *       <code>jdk.httpclient.websocket.writeBufferSize</code></a></th>
+ *   <td>{@link #getJdkHttpClientWebSocketWriteBufferSize()}</td>
+ *   <td>11&ndash;27</td>
+ *   <td>WebSocket write buffer size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.windowsize">
+ *       <code>jdk.httpclient.windowsize</code></a></th>
+ *   <td>{@link #getJdkHttpClientWindowSize()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>HTTP/2 stream flow control window in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#jdk.https.negotiate.cbt">
+ *       <code>jdk.https.negotiate.cbt</code></a></th>
+ *   <td>{@link #getJdkHttpsNegotiateCbt()}</td>
+ *   <td>8u341+, 11.0.16+, 17.0.4+, 19&ndash;27</td>
+ *   <td>Channel binding policy for HTTPS Negotiate authentication.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#jdk.httpserver.attributes">
+ *       <code>jdk.httpserver.attributes</code></a></th>
+ *   <td>{@link #getJdkHttpServerAttributes()}</td>
+ *   <td>26&ndash;27</td>
+ *   <td>Use request or context scope for HTTP server attributes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#jdk.httpserver.maxConnections">
+ *       <code>jdk.httpserver.maxConnections</code></a></th>
+ *   <td>{@link #getJdkHttpServerMaxConnections()}</td>
+ *   <td>8u351+, 11.0.17+, 17.0.5+, 19.0.1+, 20&ndash;27</td>
+ *   <td>Maximum open HTTP server connections.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#jdk.includeInExceptions">
+ *       <code>jdk.includeInExceptions</code></a></th>
+ *   <td>{@link #getJdkIncludeInExceptions()}</td>
+ *   <td>8u232+, 11.0.5+, 12&ndash;27</td>
+ *   <td>Additional details to include in exception messages.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.internal.httpclient.disableHostnameVerification">
+ *       <code>jdk.internal.httpclient.disableHostnameVerification</code></a></th>
+ *   <td>{@link #getJdkInternalHttpClientDisableHostNameVerification()}</td>
+ *   <td>11&ndash;27</td>
+ *   <td>Disable HTTP client hostname verification for testing.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/io/FilePermission.html#jdk.io.permissionsUseCanonicalPath">
+ *       <code>jdk.io.permissionsUseCanonicalPath</code></a></th>
+ *   <td>{@link #getJdkIoPermissionsUseCanonicalPath()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Use canonical paths in file permission checks.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.naming/module-summary.html#jdk.jndi.ldap.object.factoriesFilter">
+ *       <code>jdk.jndi.ldap.object.factoriesFilter</code></a></th>
+ *   <td>{@link #getJdkJndiLdapObjectFactoriesFilter()}</td>
+ *   <td>8u471+, 11.0.29+, 17.0.17+, 20&ndash;27</td>
+ *   <td>Filter for JNDI object factories used with LDAP.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.naming/module-summary.html#jdk.jndi.object.factoriesFilter">
+ *       <code>jdk.jndi.object.factoriesFilter</code></a></th>
+ *   <td>{@link #getJdkJndiObjectFactoriesFilter()}</td>
+ *   <td>8u291+, 11.0.11+, 16.0.1+, 17&ndash;27</td>
+ *   <td>Filter for JNDI object factories.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.naming.rmi/module-summary.html#jdk.jndi.rmi.object.factoriesFilter">
+ *       <code>jdk.jndi.rmi.object.factoriesFilter</code></a></th>
+ *   <td>{@link #getJdkJndiRmiObjectFactoriesFilter()}</td>
+ *   <td>8u471+, 11.0.29+, 17.0.17+, 20&ndash;27</td>
+ *   <td>Filter for JNDI object factories used with RMI.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#jdk.module.main">
+ *       <code>jdk.module.main</code></a></th>
+ *   <td>{@link #getJdkModuleMain()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Main module name.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#jdk.module.main.class">
+ *       <code>jdk.module.main.class</code></a></th>
+ *   <td>{@link #getJdkModuleMainClass()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Main class of the initial module.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#jdk.module.path">
+ *       <code>jdk.module.path</code></a></th>
+ *   <td>{@link #getJdkModulePath()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Application module path.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#jdk.module.upgrade.path">
+ *       <code>jdk.module.upgrade.path</code></a></th>
+ *   <td>{@link #getJdkModuleUpgradePath()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Upgrade module path.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#jdk.net.file.ftpfallback">
+ *       <code>jdk.net.file.ftpfallback</code></a></th>
+ *   <td>{@link #getJdkNetFileFtpFallback()}</td>
+ *   <td>25&ndash;27</td>
+ *   <td>Allow FTP fallback for remote file URLs.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#jdk.net.unixdomain.tmpdir">
+ *       <code>jdk.net.unixdomain.tmpdir</code></a></th>
+ *   <td>{@link #getJdkNetUnixDomainTmpDir()}</td>
+ *   <td>16&ndash;27</td>
+ *   <td>Temporary directory for Unix domain sockets.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/ClassLoader.html#jdk.net.URLClassPath.showIgnoredClassPathEntries">
+ *       <code>jdk.net.URLClassPath.showIgnoredClassPathEntries</code></a></th>
+ *   <td>{@link #getJdkNetUrlClassPathShowIgnoredClassPathEntries()}</td>
+ *   <td>13&ndash;27</td>
+ *   <td>Report ignored class path entries.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/nio/file/WatchService.html#jdk.nio.file.WatchService.maxEventsPerPoll">
+ *       <code>jdk.nio.file.WatchService.maxEventsPerPoll</code></a></th>
+ *   <td>{@link #getJdkNioFileWatchServiceMaxEventsPerPoll()}</td>
+ *   <td>23&ndash;27</td>
+ *   <td>Maximum watch events buffered before overflow.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/io/ObjectInputFilter.Config.html#jdk.serialFilter">
+ *       <code>jdk.serialFilter</code></a></th>
+ *   <td>{@link #getJdkSerialFilter()}</td>
+ *   <td>8u121+, 9&ndash;27</td>
+ *   <td>Process-wide deserialization filter.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/io/ObjectInputFilter.Config.html#jdk.serialFilterFactory">
+ *       <code>jdk.serialFilterFactory</code></a></th>
+ *   <td>{@link #getJdkSerialFilterFactory()}</td>
+ *   <td>8u311+, 11.0.13+, 17&ndash;27</td>
+ *   <td>Deserialization filter factory class.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.acknowledgeCloseNotify</code></a></th>
+ *   <td>{@link #getJdkTlsAcknowledgeCloseNotify()}</td>
+ *   <td>8u261+, 11&ndash;27</td>
+ *   <td>Reply to a TLS close notification with a matching alert.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.allowLegacyMasterSecret</code></a></th>
+ *   <td>{@link #getJdkTlsAllowLegacyMasterSecret()}</td>
+ *   <td>8u161+, 9.0.4+, 10&ndash;27</td>
+ *   <td>Allow TLS handshakes without an extended master secret.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.allowLegacyResumption</code></a></th>
+ *   <td>{@link #getJdkTlsAllowLegacyResumption()}</td>
+ *   <td>8u161+, 9.0.4+, 10&ndash;27</td>
+ *   <td>Resume sessions established without an extended master secret.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.allowUnsafeServerCertChange</code></a></th>
+ *   <td>{@link #getJdkTlsAllowUnsafeServerCertChange()}</td>
+ *   <td>8u25+, 9&ndash;27</td>
+ *   <td>Allow unsafe server certificate changes during renegotiation.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.client.cipherSuites</code></a></th>
+ *   <td>{@link #getJdkTlsClientCipherSuites()}</td>
+ *   <td>8u192+, 9&ndash;27</td>
+ *   <td>Default TLS client cipher suites.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.client.disableExtensions</code></a></th>
+ *   <td>{@link #getJdkTlsClientDisableExtensions()}</td>
+ *   <td>8u321+, 11.0.14+, 17&ndash;27</td>
+ *   <td>TLS extensions disabled on the client.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.client.enableCAExtension</code></a></th>
+ *   <td>{@link #getJdkTlsClientEnableCaExtension()}</td>
+ *   <td>8u281+, 11.0.10+, 15&ndash;27</td>
+ *   <td>Send certificate authorities in the TLS client hello.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.client.enableSessionTicketExtension</code></a></th>
+ *   <td>{@link #getJdkTlsClientEnableSessionTicketExtension()}</td>
+ *   <td>13&ndash;27</td>
+ *   <td>Enable session tickets on the TLS client.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-F15D190D-85A1-4012-8FE3-060DBD90E579">
+ *       <code>jdk.tls.client.enableStatusRequestExtension</code></a></th>
+ *   <td>{@link #getJdkTlsClientEnableStatusRequestExtension()}</td>
+ *   <td>8u261+, 9&ndash;27</td>
+ *   <td>Request stapled OCSP responses from the server.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.client.maxInboundCertificateChainLength</code></a></th>
+ *   <td>{@link #getJdkTlsClientMaxInboundCertificateChainLength()}</td>
+ *   <td>22&ndash;27</td>
+ *   <td>Maximum server certificate chain length accepted by a client.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.client.protocols</code></a></th>
+ *   <td>{@link #getJdkTlsClientProtocols()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default TLS client handshake protocols.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/javax/net/ssl/SSLParameters.html#jdk.tls.client.SignatureSchemes">
+ *       <code>jdk.tls.client.SignatureSchemes</code></a></th>
+ *   <td>{@link #getJdkTlsClientSignatureSchemes()}</td>
+ *   <td>8u261+, 11.0.8+, 15&ndash;27</td>
+ *   <td>TLS client signature schemes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.ephemeralDHKeySize</code></a></th>
+ *   <td>{@link #getJdkTlsEphemeralDhKeySize()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Ephemeral Diffie-Hellman key size.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.maxCertificateChainLength</code></a></th>
+ *   <td>{@link #getJdkTlsMaxCertificateChainLength()}</td>
+ *   <td>8u271+, 11.0.9+, 15.0.1+, 16&ndash;27</td>
+ *   <td>Maximum certificate chain length during a TLS handshake.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.maxHandshakeMessageSize</code></a></th>
+ *   <td>{@link #getJdkTlsMaxHandshakeMessageSize()}</td>
+ *   <td>8u271+, 11.0.9+, 15.0.1+, 16&ndash;27</td>
+ *   <td>Maximum TLS handshake message size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/javax/net/ssl/SSLParameters.html#jdk.tls.namedGroups">
+ *       <code>jdk.tls.namedGroups</code></a></th>
+ *   <td>{@link #getJdkTlsNamedGroups()}</td>
+ *   <td>8u121+, 9&ndash;27</td>
+ *   <td>Named groups for TLS key exchange.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.rejectClientInitiatedRenegotiation</code></a></th>
+ *   <td>{@link #getJdkTlsRejectClientInitiatedRenegotiation()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Reject client-initiated TLS renegotiation.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.server.cipherSuites</code></a></th>
+ *   <td>{@link #getJdkTlsServerCipherSuites()}</td>
+ *   <td>8u192+, 9&ndash;27</td>
+ *   <td>Default TLS server cipher suites.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.server.disableExtensions</code></a></th>
+ *   <td>{@link #getJdkTlsServerDisableExtensions()}</td>
+ *   <td>8u321+, 11.0.14+, 17&ndash;27</td>
+ *   <td>TLS extensions disabled on the server.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.server.enableSessionTicketExtension</code></a></th>
+ *   <td>{@link #getJdkTlsServerEnableSessionTicketExtension()}</td>
+ *   <td>13&ndash;27</td>
+ *   <td>Enable session tickets on the TLS server.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-3A540C8F-5EB7-4E96-9051-92A1E2D8AF37">
+ *       <code>jdk.tls.server.enableStatusRequestExtension</code></a></th>
+ *   <td>{@link #getJdkTlsServerEnableStatusRequestExtension()}</td>
+ *   <td>8u261+, 9&ndash;27</td>
+ *   <td>Send stapled OCSP responses to clients.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.server.maxInboundCertificateChainLength</code></a></th>
+ *   <td>{@link #getJdkTlsServerMaxInboundCertificateChainLength()}</td>
+ *   <td>22&ndash;27</td>
+ *   <td>Maximum client certificate chain length accepted by a server.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.server.newSessionTicket</code></a></th>
+ *   <td>{@link #getJdkTlsServerNewSessionTicket()}</td>
+ *   <td>24&ndash;27</td>
+ *   <td>TLS 1.3 ticket count (documented only). OpenJDK uses {@code jdk.tls.server.newSessionTicketCount}.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.server.protocols</code></a></th>
+ *   <td>{@link #getJdkTlsServerProtocols()}</td>
+ *   <td>8u261+, 11&ndash;27</td>
+ *   <td>Default TLS server handshake protocols.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.server.sessionTicketTimeout</code></a></th>
+ *   <td>{@link #getJdkTlsServerSessionTicketTimeout()}</td>
+ *   <td>13&ndash;27</td>
+ *   <td>Lifetime of cached sessions and tickets in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/javax/net/ssl/SSLParameters.html#jdk.tls.server.SignatureSchemes">
+ *       <code>jdk.tls.server.SignatureSchemes</code></a></th>
+ *   <td>{@link #getJdkTlsServerSignatureSchemes()}</td>
+ *   <td>8u261+, 11.0.8+, 15&ndash;27</td>
+ *   <td>TLS server signature schemes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-3A540C8F-5EB7-4E96-9051-92A1E2D8AF37">
+ *       <code>jdk.tls.stapling.cacheLifetime</code></a></th>
+ *   <td>{@link #getJdkTlsStaplingCacheLifetime()}</td>
+ *   <td>8u261+, 9&ndash;27</td>
+ *   <td>Maximum lifetime of cached OCSP responses.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-3A540C8F-5EB7-4E96-9051-92A1E2D8AF37">
+ *       <code>jdk.tls.stapling.cacheSize</code></a></th>
+ *   <td>{@link #getJdkTlsStaplingCacheSize()}</td>
+ *   <td>8u261+, 9&ndash;27</td>
+ *   <td>Maximum number of cached OCSP responses.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-3A540C8F-5EB7-4E96-9051-92A1E2D8AF37">
+ *       <code>jdk.tls.stapling.ignoreExtensions</code></a></th>
+ *   <td>{@link #getJdkTlsStaplingIgnoreExtensions()}</td>
+ *   <td>8u261+, 9&ndash;27</td>
+ *   <td>Ignore client OCSP extensions when contacting the responder.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-3A540C8F-5EB7-4E96-9051-92A1E2D8AF37">
+ *       <code>jdk.tls.stapling.responderOverride</code></a></th>
+ *   <td>{@link #getJdkTlsStaplingResponderOverride()}</td>
+ *   <td>8u261+, 9&ndash;27</td>
+ *   <td>Override the responder URI in the certificate.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-3A540C8F-5EB7-4E96-9051-92A1E2D8AF37">
+ *       <code>jdk.tls.stapling.responderURI</code></a></th>
+ *   <td>{@link #getJdkTlsStaplingResponderUri()}</td>
+ *   <td>8u261+, 9&ndash;27</td>
+ *   <td>Default OCSP responder URI.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-3A540C8F-5EB7-4E96-9051-92A1E2D8AF37">
+ *       <code>jdk.tls.stapling.responseTimeout</code></a></th>
+ *   <td>{@link #getJdkTlsStaplingResponseTimeout()}</td>
+ *   <td>8u261+, 9&ndash;27</td>
+ *   <td>Time limit for obtaining OCSP responses.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jdk.tls.useExtendedMasterSecret</code></a></th>
+ *   <td>{@link #getJdkTlsUseExtendedMasterSecret()}</td>
+ *   <td>8u161+, 9.0.4+, 10&ndash;27</td>
+ *   <td>Enable the TLS extended master secret extension.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/zip/GZIPInputStream.html#jdk.util.gzip.tryReadAheadAfterTrailer">
+ *       <code>jdk.util.gzip.tryReadAheadAfterTrailer</code></a></th>
+ *   <td>{@link #getJdkUtilGzipTryReadAheadAfterTrailer()}</td>
+ *   <td>27</td>
+ *   <td>Read ahead after a GZIP trailer without checking {@code available()}.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/Thread.html#jdk.virtualThreadScheduler.maxPoolSize">
+ *       <code>jdk.virtualThreadScheduler.maxPoolSize</code></a></th>
+ *   <td>{@link #getJdkVirtualThreadSchedulerMaxPoolSize()}</td>
+ *   <td>19&ndash;27</td>
+ *   <td>Maximum worker threads for the virtual thread scheduler.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/Thread.html#jdk.virtualThreadScheduler.parallelism">
+ *       <code>jdk.virtualThreadScheduler.parallelism</code></a></th>
+ *   <td>{@link #getJdkVirtualThreadSchedulerParallelism()}</td>
+ *   <td>19&ndash;27</td>
+ *   <td>Target parallelism of the virtual thread scheduler.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.cdataChunkSize">
+ *       <code>jdk.xml.cdataChunkSize</code></a></th>
+ *   <td>{@link #getJdkXmlCdataChunkSize()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Chunk size for XML character data.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.dtd.support">
+ *       <code>jdk.xml.dtd.support</code></a></th>
+ *   <td>{@link #getJdkXmlDtdSupport()}</td>
+ *   <td>22&ndash;27</td>
+ *   <td>Policy for processing document type definitions.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.elementAttributeLimit">
+ *       <code>jdk.xml.elementAttributeLimit</code></a></th>
+ *   <td>{@link #getJdkXmlElementAttributeLimit()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum attributes per XML element.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.enableExtensionFunctions">
+ *       <code>jdk.xml.enableExtensionFunctions</code></a></th>
+ *   <td>{@link #getJdkXmlEnableExtensionFunctions()}</td>
+ *   <td>8u161+, 9&ndash;27</td>
+ *   <td>Allow XML extension functions.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.entityExpansionLimit">
+ *       <code>jdk.xml.entityExpansionLimit</code></a></th>
+ *   <td>{@link #getJdkXmlEntityExpansionLimit()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum XML entity expansions.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.entityReplacementLimit">
+ *       <code>jdk.xml.entityReplacementLimit</code></a></th>
+ *   <td>{@link #getJdkXmlEntityReplacementLimit()}</td>
+ *   <td>8u101+, 9&ndash;27</td>
+ *   <td>Maximum nodes in XML entity replacements.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.isStandalone">
+ *       <code>jdk.xml.isStandalone</code></a></th>
+ *   <td>{@link #getJdkXmlIsStandalone()}</td>
+ *   <td>8u, 11.0.11+, 17&ndash;27</td>
+ *   <td>Standalone output for the DOM serializer.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.jdkcatalog.resolve">
+ *       <code>jdk.xml.jdkcatalog.resolve</code></a></th>
+ *   <td>{@link #getJdkXmlJdkCatalogResolve()}</td>
+ *   <td>22&ndash;27</td>
+ *   <td>Resolution policy for the built-in XML catalog.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.maxElementDepth">
+ *       <code>jdk.xml.maxElementDepth</code></a></th>
+ *   <td>{@link #getJdkXmlMaxElementDepth()}</td>
+ *   <td>8u11+, 9&ndash;27</td>
+ *   <td>Maximum nesting depth of XML elements.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.maxGeneralEntitySizeLimit">
+ *       <code>jdk.xml.maxGeneralEntitySizeLimit</code></a></th>
+ *   <td>{@link #getJdkXmlMaxGeneralEntitySizeLimit()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum size of a general XML entity.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.maxOccurLimit">
+ *       <code>jdk.xml.maxOccurLimit</code></a></th>
+ *   <td>{@link #getJdkXmlMaxOccurLimit()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum content model nodes in XML schema validation.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.maxParameterEntitySizeLimit">
+ *       <code>jdk.xml.maxParameterEntitySizeLimit</code></a></th>
+ *   <td>{@link #getJdkXmlMaxParameterEntitySizeLimit()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum size of a parameter entity.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.maxXMLNameLimit">
+ *       <code>jdk.xml.maxXMLNameLimit</code></a></th>
+ *   <td>{@link #getJdkXmlMaxXmlNameLimit()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum XML name length.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.overrideDefaultParser">
+ *       <code>jdk.xml.overrideDefaultParser</code></a></th>
+ *   <td>{@link #getJdkXmlOverrideDefaultParser()}</td>
+ *   <td>8u161+, 9.0.4+, 10&ndash;27</td>
+ *   <td>Allow third-party XML parser implementations.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.resetSymbolTable">
+ *       <code>jdk.xml.resetSymbolTable</code></a></th>
+ *   <td>{@link #getJdkXmlResetSymbolTable()}</td>
+ *   <td>9&ndash;27</td>
+ *   <td>Reset the XML symbol table between parses.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.totalEntitySizeLimit">
+ *       <code>jdk.xml.totalEntitySizeLimit</code></a></th>
+ *   <td>{@link #getJdkXmlTotalEntitySizeLimit()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum combined size of XML entities.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml/module-summary.html#jdk.xml.xsltcIsStandalone">
+ *       <code>jdk.xml.xsltcIsStandalone</code></a></th>
+ *   <td>{@link #getJdkXmlXsltcIsStandalone()}</td>
+ *   <td>17&ndash;27</td>
+ *   <td>Standalone output for the XSLTC serializer.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jsse.enableFFDHE</code></a></th>
+ *   <td>{@link #getJsseEnableFfdhe()}</td>
+ *   <td>8u261+, 9.0.4+, 10&ndash;27</td>
+ *   <td>Negotiate finite field Diffie-Hellman groups.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jsse.enableMFLNExtension</code></a></th>
+ *   <td>{@link #getJsseEnableMflnExtension()}</td>
+ *   <td>8u261+, 11.0.8+, 14&ndash;27</td>
+ *   <td>Enable TLS maximum fragment length negotiation.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jsse.enableSNIExtension</code></a></th>
+ *   <td>{@link #getJsseEnableSniExtension()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Enable TLS server name indication.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>jsse.SSLEngine.acceptLargeFragments</code></a></th>
+ *   <td>{@link #getJsseSslEngineAcceptLargeFragments()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Size SSL engine buffers for large TLS fragments.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#line.separator">
+ *       <code>line.separator</code></a></th>
+ *   <td>{@link #getLineSeparator()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Platform line separator.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#native.encoding">
+ *       <code>native.encoding</code></a></th>
+ *   <td>{@link #getNativeEncoding()}</td>
+ *   <td>17&ndash;27</td>
+ *   <td>Encoding derived from the host environment.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#address-cache-heading">
+ *       <code>networkaddress.cache.negative.ttl</code></a></th>
+ *   <td>{@link #getNetworkAddressCacheNegativeTtl()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Security property for caching failed name lookups, in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#address-cache-heading">
+ *       <code>networkaddress.cache.stale.ttl</code></a></th>
+ *   <td>{@link #getNetworkAddressCacheStaleTtl()}</td>
+ *   <td>21&ndash;27</td>
+ *   <td>Security property for retaining stale name lookups, in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#address-cache-heading">
+ *       <code>networkaddress.cache.ttl</code></a></th>
+ *   <td>{@link #getNetworkAddressCacheTtl()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Security property for caching successful name lookups, in seconds.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.xml.crypto/javax/xml/crypto/dsig/dom/DOMValidateContext.html#org.jcp.xml.dsig.secureValidation">
+ *       <code>org.jcp.xml.dsig.secureValidation</code></a></th>
+ *   <td>{@link #getOrgJcpXmlDsigSecureValidation()}</td>
+ *   <td>8u401+, 11.0.22+, 17.0.10+, 21&ndash;27</td>
+ *   <td>System override for XML signature secure validation.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/Spliterator.html#org.openjdk.java.util.stream.tripwire">
+ *       <code>org.openjdk.java.util.stream.tripwire</code></a></th>
+ *   <td>{@link #getOrgOpenJdkJavaUtilStreamTripwire()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Report boxing in primitive stream operations.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#os.arch">
+ *       <code>os.arch</code></a></th>
+ *   <td>{@link #getOsArch()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Operating system architecture.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#os.name">
+ *       <code>os.name</code></a></th>
+ *   <td>{@link #getOsName()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Operating system name.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#os.version">
+ *       <code>os.version</code></a></th>
+ *   <td>{@link #getOsVersion()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Operating system version.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#path.separator">
+ *       <code>path.separator</code></a></th>
+ *   <td>{@link #getPathSeparator()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Separator between entries in a path list.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#socksNonProxyHosts">
+ *       <code>socksNonProxyHosts</code></a></th>
+ *   <td>{@link #getSocksNonProxyHosts()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Hosts that bypass the SOCKS proxy.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#socksProxyHost">
+ *       <code>socksProxyHost</code></a></th>
+ *   <td>{@link #getSocksProxyHost()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>SOCKS proxy host.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#socksProxyPort">
+ *       <code>socksProxyPort</code></a></th>
+ *   <td>{@link #getSocksProxyPort()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>SOCKS proxy port.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#socksProxyVersion">
+ *       <code>socksProxyVersion</code></a></th>
+ *   <td>{@link #getSocksProxyVersion()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>SOCKS protocol version.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#stderr.encoding">
+ *       <code>stderr.encoding</code></a></th>
+ *   <td>{@link #getStdErrEncoding()}</td>
+ *   <td>19&ndash;27</td>
+ *   <td>Standard error encoding.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#stdin.encoding">
+ *       <code>stdin.encoding</code></a></th>
+ *   <td>{@link #getStdInEncoding()}</td>
+ *   <td>25&ndash;27</td>
+ *   <td>Standard input encoding.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#stdout.encoding">
+ *       <code>stdout.encoding</code></a></th>
+ *   <td>{@link #getStdOutEncoding()}</td>
+ *   <td>19&ndash;27</td>
+ *   <td>Standard output encoding.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.drainAmount">
+ *       <code>sun.net.httpserver.drainAmount</code></a></th>
+ *   <td>{@link #getSunNetHttpServerDrainAmount()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum unread request bytes to discard for connection reuse.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.idleInterval">
+ *       <code>sun.net.httpserver.idleInterval</code></a></th>
+ *   <td>{@link #getSunNetHttpServerIdleInterval()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>HTTP server idle connection timeout.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.maxIdleConnections">
+ *       <code>sun.net.httpserver.maxIdleConnections</code></a></th>
+ *   <td>{@link #getSunNetHttpServerMaxIdleConnections()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum idle HTTP server connections.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.maxReqHeaders">
+ *       <code>sun.net.httpserver.maxReqHeaders</code></a></th>
+ *   <td>{@link #getSunNetHttpServerMaxReqHeaders()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Maximum request header count.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.maxReqHeaderSize">
+ *       <code>sun.net.httpserver.maxReqHeaderSize</code></a></th>
+ *   <td>{@link #getSunNetHttpServerMaxReqHeaderSize()}</td>
+ *   <td>8u431+, 11.0.25+, 17.0.13+, 21.0.5+, 23.0.1+, 24&ndash;27</td>
+ *   <td>Maximum request header size in bytes.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.maxReqTime">
+ *       <code>sun.net.httpserver.maxReqTime</code></a></th>
+ *   <td>{@link #getSunNetHttpServerMaxReqTime()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Time limit for receiving a request.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.maxRspTime">
+ *       <code>sun.net.httpserver.maxRspTime</code></a></th>
+ *   <td>{@link #getSunNetHttpServerMaxRspTime()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Time limit for sending a response.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.nodelay">
+ *       <code>sun.net.httpserver.nodelay</code></a></th>
+ *   <td>{@link #getSunNetHttpServerNoDelay()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Disable Nagle's algorithm on HTTP server sockets.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.pathMatcher">
+ *       <code>sun.net.httpserver.pathMatcher</code></a></th>
+ *   <td>{@link #getSunNetHttpServerPathMatcher()}</td>
+ *   <td>27</td>
+ *   <td>Request path matching policy for HTTP server contexts.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.security.auth/com/sun/security/auth/module/Krb5LoginModule.html#sun.security.krb5.principal">
+ *       <code>sun.security.krb5.principal</code></a></th>
+ *   <td>{@link #getSunSecurityKrb5Principal()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Kerberos principal used by the login module.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>sun.security.ssl.allowLegacyHelloMessages</code></a></th>
+ *   <td>{@link #getSunSecuritySslAllowLegacyHelloMessages()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Accept legacy TLS hello messages.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html#GUID-A41282C3-19A3-400A-A40F-86F4DA22ABA9__SYSTEMPROPERTIESANDCUSTOMIZEITEMSIN-DCEEB591">
+ *       <code>sun.security.ssl.allowUnsafeRenegotiation</code></a></th>
+ *   <td>{@link #getSunSecuritySslAllowUnsafeRenegotiation()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Allow unsafe TLS renegotiation.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/Locale.html#user.country">
+ *       <code>user.country</code></a></th>
+ *   <td>{@link #getUserCountry()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default locale country or region.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#user.dir">
+ *       <code>user.dir</code></a></th>
+ *   <td>{@link #getUserDir()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Current working directory.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/Locale.html#user.extensions">
+ *       <code>user.extensions</code></a></th>
+ *   <td>{@link #getUserExtensions()}</td>
+ *   <td>10&ndash;27</td>
+ *   <td>Default locale extensions.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#user.home">
+ *       <code>user.home</code></a></th>
+ *   <td>{@link #getUserHome()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>User home directory.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/Locale.html#user.language">
+ *       <code>user.language</code></a></th>
+ *   <td>{@link #getUserLanguage()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default locale language.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#user.name">
+ *       <code>user.name</code></a></th>
+ *   <td>{@link #getUserName()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>User account name.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://github.com/openjdk/jdk/blob/jdk-27-ga/src/java.base/share/classes/jdk/internal/util/StaticProperty.java#L103">
+ *       <code>user.region</code></a></th>
+ *   <td>{@link #getUserRegion()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Legacy override for locale country and variant.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/Locale.html#user.script">
+ *       <code>user.script</code></a></th>
+ *   <td>{@link #getUserScript()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default locale script.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/TimeZone.html#user.timezone">
+ *       <code>user.timezone</code></a></th>
+ *   <td>{@link #getUserTimezone()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default time zone identifier.</td>
+ * </tr>
+ * <tr>
+ *   <th scope="row" style="text-align: left;"><a href=
+ *       "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/Locale.html#user.variant">
+ *       <code>user.variant</code></a></th>
+ *   <td>{@link #getUserVariant()}</td>
+ *   <td>8&ndash;27</td>
+ *   <td>Default locale variant.</td>
+ * </tr>
+ * </tbody>
+ * </table>
  *
- * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">System Properties</a>
+ * @see <a href="https://docs.oracle.com/en/java/javase/27/docs/api/system-properties.html">Java 27 system properties</a>
  * @since 3.13.0
  */
 public final class SystemProperties {
@@ -71,6 +2215,22 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String COM_SUN_NET_HTTP_SERVER_HTTP_SERVER_PROVIDER = "com.sun.net.httpserver.HttpServerProvider";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling certificate revocation checks.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String COM_SUN_NET_SSL_CHECK_REVOCATION = "com.sun.net.ssl.checkRevocation";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling the PKIX provider to use CRL distribution points.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String COM_SUN_SECURITY_ENABLE_CRLDP = "com.sun.security.enableCRLDP";
 
     /**
      * The System property name {@value}.
@@ -219,6 +2379,22 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String HTTP_PROXY_PORT = "http.proxyPort";
+
+    /**
+     * The system property name {@value} for the default HTTPS cipher suites.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String HTTPS_CIPHER_SUITES = "https.cipherSuites";
+
+    /**
+     * The system property name {@value} for the default HTTPS handshake protocols.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String HTTPS_PROTOCOLS = "https.protocols";
 
     /**
      * The System property name {@value}.
@@ -438,7 +2614,7 @@ public final class SystemProperties {
      * The System property name {@value}.
      *
      * @see <a href=
-     *      "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/channels/AsynchronousChannelGroup.html#java.nio.channels.DefaultThreadPool.initialSize">java.nio.channels.DefaultThreadPool.initialSize</a>
+     *      "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/channels/spi/AsynchronousChannelProvider.html#java.nio.channels.spi.AsynchronousChannelProvider">java.nio.channels.spi.AsynchronousChannelProvider</a>
      * @since 3.15.0
      */
     public static final String JAVA_NIO_CHANNELS_SPI_ASYNCHRONOUS_CHANNEL_PROVIDER = "java.nio.channels.spi.AsynchronousChannelProvider";
@@ -694,7 +2870,7 @@ public final class SystemProperties {
      *      "https://docs.oracle.com/en/java/javase/25/docs/api/java.logging/java/util/logging/SimpleFormatter.html#java.util.logging.SimpleFormatter.format">java.util.logging.SimpleFormatter.format</a>
      * @since 3.15.0
      */
-    public static final String JAVA_UTIL_LOGGING_SIMPLE_FORMATTER_FORMAT = "java.util.logging.simpleformatter.format";
+    public static final String JAVA_UTIL_LOGGING_SIMPLE_FORMATTER_FORMAT = "java.util.logging.SimpleFormatter.format";
 
     /**
      * The System property name {@value}.
@@ -797,6 +2973,46 @@ public final class SystemProperties {
     public static final String JAVAX_ACCESSIBILITY_ASSISTIVE_TECHNOLOGIES = "javax.accessibility.assistive_technologies";
 
     /**
+     * The system property name {@value} for JSSE debug tracing.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_DEBUG = "javax.net.debug";
+
+    /**
+     * The system property name {@value} for the default key store location.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_KEY_STORE = "javax.net.ssl.keyStore";
+
+    /**
+     * The system property name {@value} for the default key store password.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_KEY_STORE_PASSWORD = "javax.net.ssl.keyStorePassword";
+
+    /**
+     * The system property name {@value} for the default key store provider.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_KEY_STORE_PROVIDER = "javax.net.ssl.keyStoreProvider";
+
+    /**
+     * The system property name {@value} for the default key store type.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_KEY_STORE_TYPE = "javax.net.ssl.keyStoreType";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href=
@@ -804,6 +3020,38 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String JAVAX_NET_SSL_SESSION_CACHE_SIZE = "javax.net.ssl.sessionCacheSize";
+
+    /**
+     * The system property name {@value} for the default trust store location.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_TRUST_STORE = "javax.net.ssl.trustStore";
+
+    /**
+     * The system property name {@value} for the default trust store password.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_TRUST_STORE_PASSWORD = "javax.net.ssl.trustStorePassword";
+
+    /**
+     * The system property name {@value} for the default trust store provider.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_TRUST_STORE_PROVIDER = "javax.net.ssl.trustStoreProvider";
+
+    /**
+     * The system property name {@value} for the default trust store type.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_TRUST_STORE_TYPE = "javax.net.ssl.trustStoreType";
 
     /**
      * The System property name {@value}.
@@ -844,6 +3092,16 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String JDBC_DRIVERS = "jdbc.drivers";
+
+    /**
+     * The system property {@value} that overrides the security property of the same name.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/security/MessageDigest.html#jdk.crypto.disabledAlgorithms">
+     *      jdk.crypto.disabledAlgorithms</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_CRYPTO_DISABLED_ALGORITHMS = "jdk.crypto.disabledAlgorithms";
 
     /**
      * The System property name {@value}.
@@ -958,6 +3216,16 @@ public final class SystemProperties {
     public static final String JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H2 = "jdk.httpclient.keepalive.timeout.h2";
 
     /**
+     * The system property name {@value} for the HTTP/3 idle connection timeout in seconds.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.keepalive.timeout.h3">
+     *      jdk.httpclient.keepalive.timeout.h3</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H3 = "jdk.httpclient.keepalive.timeout.h3";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.httpclient.maxframesize</a>
@@ -966,12 +3234,122 @@ public final class SystemProperties {
     public static final String JDK_HTTP_CLIENT_MAX_FRAME_SIZE = "jdk.httpclient.maxframesize";
 
     /**
+     * The system property name {@value} for the limit on HTTP header fields added to the HPACK dynamic table.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.maxLiteralWithIndexing">
+     *      jdk.httpclient.maxLiteralWithIndexing</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_MAX_LITERAL_WITH_INDEXING = "jdk.httpclient.maxLiteralWithIndexing";
+
+    /**
+     * The system property name {@value} for the maximum number of interim HTTP responses.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.maxNonFinalResponses">
+     *      jdk.httpclient.maxNonFinalResponses</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_MAX_NON_FINAL_RESPONSES = "jdk.httpclient.maxNonFinalResponses";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.httpclient.maxstreams</a>
      * @since 3.15.0
      */
     public static final String JDK_HTTP_CLIENT_MAX_STREAMS = "jdk.httpclient.maxstreams";
+
+    /**
+     * The system property name {@value} for the maximum QPACK decoder table size in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.qpack.decoderMaxTableCapacity">
+     *      jdk.httpclient.qpack.decoderMaxTableCapacity</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QPACK_DECODER_MAX_TABLE_CAPACITY = "jdk.httpclient.qpack.decoderMaxTableCapacity";
+
+    /**
+     * The system property name {@value} for the maximum QPACK encoder table size in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.qpack.encoderTableCapacityLimit">
+     *      jdk.httpclient.qpack.encoderTableCapacityLimit</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QPACK_ENCODER_TABLE_CAPACITY_LIMIT = "jdk.httpclient.qpack.encoderTableCapacityLimit";
+
+    /**
+     * The system property name {@value} for the default maximum transmission unit for QUIC connections.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.defaultMTU">
+     *      jdk.httpclient.quic.defaultMTU</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_DEFAULT_MTU = "jdk.httpclient.quic.defaultMTU";
+
+    /**
+     * The system property name {@value} for the maximum number of unacknowledged QUIC bytes in flight.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxBytesInFlight">
+     *      jdk.httpclient.quic.maxBytesInFlight</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_MAX_BYTES_IN_FLIGHT = "jdk.httpclient.quic.maxBytesInFlight";
+
+    /**
+     * The system property name {@value} for the initial QUIC connection flow control limit in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxInitialData">
+     *      jdk.httpclient.quic.maxInitialData</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_DATA = "jdk.httpclient.quic.maxInitialData";
+
+    /**
+     * The system property name {@value} for the initial QUIC response timeout in seconds.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxInitialTimeout">
+     *      jdk.httpclient.quic.maxInitialTimeout</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_TIMEOUT = "jdk.httpclient.quic.maxInitialTimeout";
+
+    /**
+     * The system property name {@value} for the initial QUIC stream flow control limit in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxStreamInitialData">
+     *      jdk.httpclient.quic.maxStreamInitialData</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_MAX_STREAM_INITIAL_DATA = "jdk.httpclient.quic.maxStreamInitialData";
+
+    /**
+     * The system property name {@value} for the QUIC client socket receive buffer size in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.receiveBufferSize">
+     *      jdk.httpclient.quic.receiveBufferSize</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_RECEIVE_BUFFER_SIZE = "jdk.httpclient.quic.receiveBufferSize";
+
+    /**
+     * The system property name {@value} for the QUIC client socket send buffer size in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.sendBufferSize">
+     *      jdk.httpclient.quic.sendBufferSize</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_SEND_BUFFER_SIZE = "jdk.httpclient.quic.sendBufferSize";
 
     /**
      * The System property name {@value}.
@@ -1012,6 +3390,26 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String JDK_HTTP_CLIENT_WINDOW_SIZE = "jdk.httpclient.windowsize";
+
+    /**
+     * The system property name {@value} for the maximum HTTP response header section size.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.http.maxHeaderSize">
+     *      jdk.http.maxHeaderSize</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_MAX_HEADER_SIZE = "jdk.http.maxHeaderSize";
+
+    /**
+     * The system property name {@value} for the scope of HTTP server exchange attributes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#jdk.httpserver.attributes">
+     *      jdk.httpserver.attributes</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_SERVER_ATTRIBUTES = "jdk.httpserver.attributes";
 
     /**
      * The System property name {@value}.
@@ -1110,6 +3508,16 @@ public final class SystemProperties {
     public static final String JDK_MODULE_UPGRADE_PATH = "jdk.module.upgrade.path";
 
     /**
+     * The system property name {@value} for the FTP fallback when opening non-local file URLs.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#jdk.net.file.ftpfallback">
+     *      jdk.net.file.ftpfallback</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_NET_FILE_FTP_FALLBACK = "jdk.net.file.ftpfallback";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.net.unixdomain.tmpdir</a>
@@ -1124,6 +3532,16 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String JDK_NET_URL_CLASS_PATH_SHOW_IGNORED_CLASS_PATH_ENTRIES = "jdk.net.URLClassPath.showIgnoredClassPathEntries";
+
+    /**
+     * The system property name {@value} for the maximum number of pending events per watch key.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/nio/file/WatchService.html#jdk.nio.file.WatchService.maxEventsPerPoll">
+     *      jdk.nio.file.WatchService.maxEventsPerPoll</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_NIO_FILE_WATCH_SERVICE_MAX_EVENTS_PER_POLL = "jdk.nio.file.WatchService.maxEventsPerPoll";
 
     /**
      * The System property name {@value}.
@@ -1142,12 +3560,124 @@ public final class SystemProperties {
     public static final String JDK_SERIAL_FILTER_FACTORY = "jdk.serialFilterFactory";
 
     /**
+     * The JDK-specific system property name {@value} for acknowledging a received {@code close_notify} alert.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_ACKNOWLEDGE_CLOSE_NOTIFY = "jdk.tls.acknowledgeCloseNotify";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing TLS handshakes without the extended master secret extension.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_ALLOW_LEGACY_MASTER_SECRET = "jdk.tls.allowLegacyMasterSecret";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing resumption of TLS sessions without an extended master secret.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_ALLOW_LEGACY_RESUMPTION = "jdk.tls.allowLegacyResumption";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing unsafe server certificate changes during TLS renegotiation.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_ALLOW_UNSAFE_SERVER_CERT_CHANGE = "jdk.tls.allowUnsafeServerCertChange";
+
+    /**
+     * The JDK-specific system property name {@value} for the default TLS client cipher suites.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_CIPHER_SUITES = "jdk.tls.client.cipherSuites";
+
+    /**
+     * The JDK-specific system property name {@value} for the TLS extensions disabled on the client.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_DISABLE_EXTENSIONS = "jdk.tls.client.disableExtensions";
+
+    /**
+     * The JDK-specific system property name {@value} for sending the certificate authorities extension in the TLS client hello.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_ENABLE_CA_EXTENSION = "jdk.tls.client.enableCAExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling TLS session tickets on the client.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_ENABLE_SESSION_TICKET_EXTENSION = "jdk.tls.client.enableSessionTicketExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling OCSP stapling on the client.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_ENABLE_STATUS_REQUEST_EXTENSION = "jdk.tls.client.enableStatusRequestExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum server certificate chain length a client accepts.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH = "jdk.tls.client.maxInboundCertificateChainLength";
+
+    /**
+     * The JDK-specific system property name {@value} for the default TLS client handshake protocols.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_PROTOCOLS = "jdk.tls.client.protocols";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.tls.client.SignatureSchemes</a>
      * @since 3.15.0
      */
     public static final String JDK_TLS_CLIENT_SIGNATURE_SCHEMES = "jdk.tls.client.SignatureSchemes";
+
+    /**
+     * The JDK-specific system property name {@value} for the ephemeral Diffie-Hellman key size.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_EPHEMERAL_DH_KEY_SIZE = "jdk.tls.ephemeralDHKeySize";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum certificate chain length accepted during a TLS handshake.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_MAX_CERTIFICATE_CHAIN_LENGTH = "jdk.tls.maxCertificateChainLength";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum TLS handshake message size in bytes.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_MAX_HANDSHAKE_MESSAGE_SIZE = "jdk.tls.maxHandshakeMessageSize";
 
     /**
      * The System property name {@value}.
@@ -1158,12 +3688,150 @@ public final class SystemProperties {
     public static final String JDK_TLS_NAMED_GROUPS = "jdk.tls.namedGroups";
 
     /**
+     * The JDK-specific system property name {@value} for rejecting client-initiated TLS renegotiation.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_REJECT_CLIENT_INITIATED_RENEGOTIATION = "jdk.tls.rejectClientInitiatedRenegotiation";
+
+    /**
+     * The JDK-specific system property name {@value} for the default TLS server cipher suites.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_CIPHER_SUITES = "jdk.tls.server.cipherSuites";
+
+    /**
+     * The JDK-specific system property name {@value} for the TLS extensions disabled on the server.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_DISABLE_EXTENSIONS = "jdk.tls.server.disableExtensions";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling TLS session tickets on the server.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_ENABLE_SESSION_TICKET_EXTENSION = "jdk.tls.server.enableSessionTicketExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling OCSP stapling on the server.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_ENABLE_STATUS_REQUEST_EXTENSION = "jdk.tls.server.enableStatusRequestExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum client certificate chain length a server accepts.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH = "jdk.tls.server.maxInboundCertificateChainLength";
+
+    /**
+     * The JDK-specific system property name {@value} for the number of TLS 1.3 resumption tickets issued per session.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_NEW_SESSION_TICKET = "jdk.tls.server.newSessionTicket";
+
+    /**
+     * The JDK-specific system property name {@value} for the default TLS server handshake protocols.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_PROTOCOLS = "jdk.tls.server.protocols";
+
+    /**
+     * The JDK-specific system property name {@value} for the lifetime of cached TLS sessions and resumption tickets in seconds.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_SESSION_TICKET_TIMEOUT = "jdk.tls.server.sessionTicketTimeout";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.tls.server.SignatureSchemes</a>
      * @since 3.15.0
      */
     public static final String JDK_TLS_SERVER_SIGNATURE_SCHEMES = "jdk.tls.server.SignatureSchemes";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum lifetime of a cached OCSP response.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_CACHE_LIFETIME = "jdk.tls.stapling.cacheLifetime";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum number of cached OCSP responses.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_CACHE_SIZE = "jdk.tls.stapling.cacheSize";
+
+    /**
+     * The JDK-specific system property name {@value} for suppressing the forwarding of client OCSP extensions.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_IGNORE_EXTENSIONS = "jdk.tls.stapling.ignoreExtensions";
+
+    /**
+     * The JDK-specific system property name {@value} for overriding the OCSP responder URI in a certificate.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_RESPONDER_OVERRIDE = "jdk.tls.stapling.responderOverride";
+
+    /**
+     * The JDK-specific system property name {@value} for the default OCSP responder URI.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_RESPONDER_URI = "jdk.tls.stapling.responderURI";
+
+    /**
+     * The JDK-specific system property name {@value} for the time limit for obtaining OCSP responses.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_RESPONSE_TIMEOUT = "jdk.tls.stapling.responseTimeout";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling the TLS extended master secret extension.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_USE_EXTENDED_MASTER_SECRET = "jdk.tls.useExtendedMasterSecret";
+
+    /**
+     * The system property name {@value} for reading ahead after a GZIP member trailer.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/zip/GZIPInputStream.html#jdk.util.gzip.tryReadAheadAfterTrailer">
+     *      jdk.util.gzip.tryReadAheadAfterTrailer</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_UTIL_GZIP_TRY_READ_AHEAD_AFTER_TRAILER = "jdk.util.gzip.tryReadAheadAfterTrailer";
 
     /**
      * The System property name {@value}.
@@ -1318,6 +3986,38 @@ public final class SystemProperties {
     public static final String JDK_XML_XSLTC_IS_STANDALONE = "jdk.xml.xsltcIsStandalone";
 
     /**
+     * The JDK-specific system property name {@value} for enabling finite field Diffie-Hellman ephemeral group negotiation.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JSSE_ENABLE_FFDHE = "jsse.enableFFDHE";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling the maximum fragment length negotiation extension.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JSSE_ENABLE_MFLN_EXTENSION = "jsse.enableMFLNExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling the server name indication extension.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JSSE_ENABLE_SNI_EXTENSION = "jsse.enableSNIExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for sizing SSL engine buffers to accommodate large TLS fragments.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JSSE_SSL_ENGINE_ACCEPT_LARGE_FRAGMENTS = "jsse.SSLEngine.acceptLargeFragments";
+
+    /**
      * The System property name {@value}.
      */
     public static final String LINE_SEPARATOR = "line.separator";
@@ -1331,25 +4031,28 @@ public final class SystemProperties {
     public static final String NATIVE_ENCODING = "native.encoding";
 
     /**
-     * The System property name {@value}.
+     * The Java security property name {@value} for the time to live of unsuccessful host name lookups.
      *
-     * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">networkaddress.cache.negative.ttl</a>
+     * @see java.net.InetAddress
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static final String NETWORK_ADDRESS_CACHE_NEGATIVE_TTL = "networkaddress.cache.negative.ttl";
 
     /**
-     * The System property name {@value}.
+     * The Java security property name {@value} for the time to live of stale host name cache entries.
      *
-     * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">networkaddress.cache.stale.ttl</a>
+     * @see java.net.InetAddress
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static final String NETWORK_ADDRESS_CACHE_STALE_TTL = "networkaddress.cache.stale.ttl";
 
     /**
-     * The System property name {@value}.
+     * The Java security property name {@value} for the time to live of successful host name lookups.
      *
-     * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">networkaddress.cache.ttl</a>
+     * @see java.net.InetAddress
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static final String NETWORK_ADDRESS_CACHE_TTL = "networkaddress.cache.ttl";
@@ -1357,10 +4060,10 @@ public final class SystemProperties {
     /**
      * The System property name {@value}.
      *
-     * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">org.jcp.xml.dsig.securevalidation</a>
+     * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">org.jcp.xml.dsig.secureValidation</a>
      * @since 3.15.0
      */
-    public static final String ORG_JCP_XML_DSIG_SECURE_VALIDATION = "org.jcp.xml.dsig.securevalidation";
+    public static final String ORG_JCP_XML_DSIG_SECURE_VALIDATION = "org.jcp.xml.dsig.secureValidation";
 
     /**
      * The System property name {@value}.
@@ -1389,6 +4092,16 @@ public final class SystemProperties {
      * The System property name {@value}.
      */
     public static final String PATH_SEPARATOR = "path.separator";
+
+    /**
+     * The system property name {@value} for hosts that bypass the SOCKS proxy.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#socksNonProxyHosts">
+     *      socksNonProxyHosts</a>
+     * @since 3.23.0
+     */
+    public static final String SOCKS_NON_PROXY_HOSTS = "socksNonProxyHosts";
 
     /**
      * The System property name {@value}.
@@ -1421,6 +4134,16 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String STDERR_ENCODING = "stderr.encoding";
+
+    /**
+     * The system property name {@value} for the standard input encoding.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#stdin.encoding">
+     *      stdin.encoding</a>
+     * @since 3.23.0
+     */
+    public static final String STDIN_ENCODING = "stdin.encoding";
 
     /**
      * The System property name {@value}.
@@ -1471,6 +4194,16 @@ public final class SystemProperties {
     public static final String SUN_NET_HTTP_SERVER_MAX_REQ_HEADERS = "sun.net.httpserver.maxReqHeaders";
 
     /**
+     * The system property name {@value} for the maximum HTTP request header section size.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.maxReqHeaderSize">
+     *      sun.net.httpserver.maxReqHeaderSize</a>
+     * @since 3.23.0
+     */
+    public static final String SUN_NET_HTTP_SERVER_MAX_REQ_HEADER_SIZE = "sun.net.httpserver.maxReqHeaderSize";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href=
@@ -1501,6 +4234,16 @@ public final class SystemProperties {
     public static final String SUN_NET_HTTP_SERVER_NO_DELAY = "sun.net.httpserver.nodelay";
 
     /**
+     * The system property name {@value} for the HTTP server path matching scheme.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.pathMatcher">
+     *      sun.net.httpserver.pathMatcher</a>
+     * @since 3.23.0
+     */
+    public static final String SUN_NET_HTTP_SERVER_PATH_MATCHER = "sun.net.httpserver.pathMatcher";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href=
@@ -1509,6 +4252,22 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String SUN_SECURITY_KRB5_PRINCIPAL = "sun.security.krb5.principal";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing legacy TLS hello messages.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String SUN_SECURITY_SSL_ALLOW_LEGACY_HELLO_MESSAGES = "sun.security.ssl.allowLegacyHelloMessages";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing unsafe TLS renegotiation.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String SUN_SECURITY_SSL_ALLOW_UNSAFE_RENEGOTIATION = "sun.security.ssl.allowUnsafeRenegotiation";
 
     /**
      * The System property name {@value}.
@@ -1600,17 +4359,16 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code "SimpleClassName.Key"} as a {@code boolean}.
+     *
      * <p>
-     * The parsing rules are defined by {@link Boolean#parseBoolean(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Boolean#parseBoolean(String)}.
      * </p>
      *
-     * @param clazz           The Class to use for the SimpleClassName.
+     * @param clazz           The class whose simple name prefixes the key.
      * @param key             The subkey.
-     * @param defaultIfAbsent The default value.
-     * @return An int or {@code defaultIfAbsent}'s value.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code false}.
+     * @return The parsed property value or the default.
      * @see Boolean#parseBoolean(String)
      * @see Class#getSimpleName()
      * @since 3.19.0
@@ -1621,16 +4379,15 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code key} as a {@code boolean}.
+     *
      * <p>
-     * The parsing rules are defined by {@link Boolean#parseBoolean(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Boolean#parseBoolean(String)}.
      * </p>
      *
-     * @param key             The key.
-     * @param defaultIfAbsent The default value.
-     * @return A {@code boolean} or {@code defaultIfAbsent}'s value.
+     * @param key             The system property name.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code false}.
+     * @return The parsed property value or the default.
      * @see Boolean#parseBoolean(String)
      */
     public static boolean getBoolean(final String key, final BooleanSupplier defaultIfAbsent) {
@@ -1662,6 +4419,28 @@ public final class SystemProperties {
      */
     public static String getComSunNetHttpServerHttpServerProvider() {
         return getProperty(COM_SUN_NET_HTTP_SERVER_HTTP_SERVER_PROVIDER);
+    }
+
+    /**
+     * Gets the current value of the {@value #COM_SUN_NET_SSL_CHECK_REVOCATION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #COM_SUN_NET_SSL_CHECK_REVOCATION
+     * @since 3.23.0
+     */
+    public static String getComSunNetSslCheckRevocation() {
+        return getProperty(COM_SUN_NET_SSL_CHECK_REVOCATION);
+    }
+
+    /**
+     * Gets the current value of the {@value #COM_SUN_SECURITY_ENABLE_CRLDP} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #COM_SUN_SECURITY_ENABLE_CRLDP
+     * @since 3.23.0
+     */
+    public static String getComSunSecurityEnableCrldp() {
+        return getProperty(COM_SUN_SECURITY_ENABLE_CRLDP);
     }
 
     /**
@@ -1913,6 +4692,28 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #HTTPS_CIPHER_SUITES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #HTTPS_CIPHER_SUITES
+     * @since 3.23.0
+     */
+    public static String getHttpsCipherSuites() {
+        return getProperty(HTTPS_CIPHER_SUITES);
+    }
+
+    /**
+     * Gets the current value of the {@value #HTTPS_PROTOCOLS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #HTTPS_PROTOCOLS
+     * @since 3.23.0
+     */
+    public static String getHttpsProtocols() {
+        return getProperty(HTTPS_PROTOCOLS);
+    }
+
+    /**
      * Gets the current value from the system properties map.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -1940,17 +4741,17 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code "SimpleClassName.Key"} as an {@code int}.
+     *
      * <p>
-     * The parsing rules are as {@link Integer#parseInt(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Integer#parseInt(String)}.
      * </p>
      *
-     * @param clazz           The Class to use for the SimpleClassName.
+     * @param clazz           The class whose simple name prefixes the key.
      * @param key             The subkey.
-     * @param defaultIfAbsent The default value.
-     * @return An int or {@code defaultIfAbsent}'s value.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code 0}.
+     * @return The parsed property value or the default.
+     * @throws NumberFormatException if the non-empty property value cannot be parsed as an {@code int}.
      * @see Integer#parseInt(String)
      * @see Class#getSimpleName()
      * @since 3.19.0
@@ -1961,16 +4762,16 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code key} as an {@code int}.
+     *
      * <p>
-     * The parsing rules are as {@link Integer#parseInt(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Integer#parseInt(String)}.
      * </p>
      *
-     * @param key             The key.
-     * @param defaultIfAbsent The default value.
-     * @return An {@code int} or {@code defaultIfAbsent}'s value.
+     * @param key             The system property name.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code 0}.
+     * @return The parsed property value or the default.
+     * @throws NumberFormatException if the non-empty property value cannot be parsed as an {@code int}.
      * @see Integer#parseInt(String)
      */
     public static int getInt(final String key, final IntSupplier defaultIfAbsent) {
@@ -2437,6 +5238,46 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JAVA_SECURITY_DEBUG} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @since 3.23.0
+     */
+    public static String getJavaSecurityDebug() {
+        return getProperty(JAVA_SECURITY_DEBUG);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVA_SECURITY_KERBEROS_CONF} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @since 3.23.0
+     */
+    public static String getJavaSecurityKerberosConf() {
+        return getProperty(JAVA_SECURITY_KERBEROS_CONF);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVA_SECURITY_KERBEROS_KDC} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @since 3.23.0
+     */
+    public static String getJavaSecurityKerberosKdc() {
+        return getProperty(JAVA_SECURITY_KERBEROS_KDC);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVA_SECURITY_KERBEROS_REALM} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @since 3.23.0
+     */
+    public static String getJavaSecurityKerberosRealm() {
+        return getProperty(JAVA_SECURITY_KERBEROS_REALM);
+    }
+
+    /**
      * Gets the current value from the system properties map.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -2499,13 +5340,10 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #JAVA_SPECIFICATION_VERSION}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the {@value #JAVA_SPECIFICATION_VERSION} system property.
      *
-     * @param defaultValue get this Supplier when the property is empty or throws SecurityException.
-     * @return The system property value or {@code defaultValue} if the property is absent or a security problem occurs.
+     * @param defaultValue The default value, which may be {@code null}.
+     * @return The system property value, or {@code defaultValue} if the property is absent, empty, or inaccessible.
      * @since 3.15.0
      */
     public static String getJavaSpecificationVersion(final String defaultValue) {
@@ -2840,6 +5678,64 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JAVAX_NET_DEBUG} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_DEBUG
+     * @since 3.23.0
+     */
+    public static String getJavaxNetDebug() {
+        return getProperty(JAVAX_NET_DEBUG);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_KEY_STORE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_KEY_STORE
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslKeyStore() {
+        return getProperty(JAVAX_NET_SSL_KEY_STORE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_KEY_STORE_PASSWORD} system property.
+     * <p>
+     * The returned password is sensitive and should not be logged.
+     * </p>
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_KEY_STORE_PASSWORD
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslKeyStorePassword() {
+        return getProperty(JAVAX_NET_SSL_KEY_STORE_PASSWORD);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_KEY_STORE_PROVIDER} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_KEY_STORE_PROVIDER
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslKeyStoreProvider() {
+        return getProperty(JAVAX_NET_SSL_KEY_STORE_PROVIDER);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_KEY_STORE_TYPE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_KEY_STORE_TYPE
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslKeyStoreType() {
+        return getProperty(JAVAX_NET_SSL_KEY_STORE_TYPE);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JAVAX_NET_SSL_SESSION_CACHE_SIZE}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -2850,6 +5746,53 @@ public final class SystemProperties {
      */
     public static String getJavaxNetSslSessionCacheSize() {
         return getProperty(JAVAX_NET_SSL_SESSION_CACHE_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_TRUST_STORE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_TRUST_STORE
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslTrustStore() {
+        return getProperty(JAVAX_NET_SSL_TRUST_STORE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_TRUST_STORE_PASSWORD} system property.
+     * <p>
+     * The returned password is sensitive and should not be logged.
+     * </p>
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_TRUST_STORE_PASSWORD
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslTrustStorePassword() {
+        return getProperty(JAVAX_NET_SSL_TRUST_STORE_PASSWORD);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_TRUST_STORE_PROVIDER} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_TRUST_STORE_PROVIDER
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslTrustStoreProvider() {
+        return getProperty(JAVAX_NET_SSL_TRUST_STORE_PROVIDER);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_TRUST_STORE_TYPE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_TRUST_STORE_TYPE
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslTrustStoreType() {
+        return getProperty(JAVAX_NET_SSL_TRUST_STORE_TYPE);
     }
 
     /**
@@ -2915,6 +5858,21 @@ public final class SystemProperties {
      */
     public static String getJdbcDrivers() {
         return getProperty(JDBC_DRIVERS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_CRYPTO_DISABLED_ALGORITHMS} system property.
+     *
+     * <p>
+     * This method reads only the system property override. Use {@link Security#getProperty(String)} to read the underlying security property.
+     * </p>
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_CRYPTO_DISABLED_ALGORITHMS
+     * @since 3.23.0
+     */
+    public static String getJdkCryptoDisabledAlgorithms() {
+        return getProperty(JDK_CRYPTO_DISABLED_ALGORITHMS);
     }
 
     /**
@@ -3100,6 +6058,17 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H3} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H3
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientKeepAliveTimeoutH3() {
+        return getProperty(JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H3);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_HTTP_CLIENT_MAX_FRAME_SIZE}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3113,6 +6082,28 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_MAX_LITERAL_WITH_INDEXING} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_MAX_LITERAL_WITH_INDEXING
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientMaxLiteralWithIndexing() {
+        return getProperty(JDK_HTTP_CLIENT_MAX_LITERAL_WITH_INDEXING);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_MAX_NON_FINAL_RESPONSES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_MAX_NON_FINAL_RESPONSES
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientMaxNonFinalResponses() {
+        return getProperty(JDK_HTTP_CLIENT_MAX_NON_FINAL_RESPONSES);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_HTTP_CLIENT_MAX_STREAMS}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3123,6 +6114,105 @@ public final class SystemProperties {
      */
     public static String getJdkHttpClientMaxStreams() {
         return getProperty(JDK_HTTP_CLIENT_MAX_STREAMS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QPACK_DECODER_MAX_TABLE_CAPACITY} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QPACK_DECODER_MAX_TABLE_CAPACITY
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQpackDecoderMaxTableCapacity() {
+        return getProperty(JDK_HTTP_CLIENT_QPACK_DECODER_MAX_TABLE_CAPACITY);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QPACK_ENCODER_TABLE_CAPACITY_LIMIT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QPACK_ENCODER_TABLE_CAPACITY_LIMIT
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQpackEncoderTableCapacityLimit() {
+        return getProperty(JDK_HTTP_CLIENT_QPACK_ENCODER_TABLE_CAPACITY_LIMIT);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_DEFAULT_MTU} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_DEFAULT_MTU
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicDefaultMtu() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_DEFAULT_MTU);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_MAX_BYTES_IN_FLIGHT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_MAX_BYTES_IN_FLIGHT
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicMaxBytesInFlight() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_MAX_BYTES_IN_FLIGHT);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_DATA} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_DATA
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicMaxInitialData() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_DATA);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_TIMEOUT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_TIMEOUT
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicMaxInitialTimeout() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_TIMEOUT);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_MAX_STREAM_INITIAL_DATA} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_MAX_STREAM_INITIAL_DATA
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicMaxStreamInitialData() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_MAX_STREAM_INITIAL_DATA);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_RECEIVE_BUFFER_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_RECEIVE_BUFFER_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicReceiveBufferSize() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_RECEIVE_BUFFER_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_SEND_BUFFER_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_SEND_BUFFER_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicSendBufferSize() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_SEND_BUFFER_SIZE);
     }
 
     /**
@@ -3188,6 +6278,28 @@ public final class SystemProperties {
      */
     public static String getJdkHttpClientWindowSize() {
         return getProperty(JDK_HTTP_CLIENT_WINDOW_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_MAX_HEADER_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_MAX_HEADER_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkHttpMaxHeaderSize() {
+        return getProperty(JDK_HTTP_MAX_HEADER_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_SERVER_ATTRIBUTES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_SERVER_ATTRIBUTES
+     * @since 3.23.0
+     */
+    public static String getJdkHttpServerAttributes() {
+        return getProperty(JDK_HTTP_SERVER_ATTRIBUTES);
     }
 
     /**
@@ -3347,6 +6459,17 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_NET_FILE_FTP_FALLBACK} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_NET_FILE_FTP_FALLBACK
+     * @since 3.23.0
+     */
+    public static String getJdkNetFileFtpFallback() {
+        return getProperty(JDK_NET_FILE_FTP_FALLBACK);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_NET_UNIX_DOMAIN_TMPDIR}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3370,6 +6493,17 @@ public final class SystemProperties {
      */
     public static String getJdkNetUrlClassPathShowIgnoredClassPathEntries() {
         return getProperty(JDK_NET_URL_CLASS_PATH_SHOW_IGNORED_CLASS_PATH_ENTRIES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_NIO_FILE_WATCH_SERVICE_MAX_EVENTS_PER_POLL} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_NIO_FILE_WATCH_SERVICE_MAX_EVENTS_PER_POLL
+     * @since 3.23.0
+     */
+    public static String getJdkNioFileWatchServiceMaxEventsPerPoll() {
+        return getProperty(JDK_NIO_FILE_WATCH_SERVICE_MAX_EVENTS_PER_POLL);
     }
 
     /**
@@ -3399,6 +6533,127 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_TLS_ACKNOWLEDGE_CLOSE_NOTIFY} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_ACKNOWLEDGE_CLOSE_NOTIFY
+     * @since 3.23.0
+     */
+    public static String getJdkTlsAcknowledgeCloseNotify() {
+        return getProperty(JDK_TLS_ACKNOWLEDGE_CLOSE_NOTIFY);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_ALLOW_LEGACY_MASTER_SECRET} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_ALLOW_LEGACY_MASTER_SECRET
+     * @since 3.23.0
+     */
+    public static String getJdkTlsAllowLegacyMasterSecret() {
+        return getProperty(JDK_TLS_ALLOW_LEGACY_MASTER_SECRET);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_ALLOW_LEGACY_RESUMPTION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_ALLOW_LEGACY_RESUMPTION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsAllowLegacyResumption() {
+        return getProperty(JDK_TLS_ALLOW_LEGACY_RESUMPTION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_ALLOW_UNSAFE_SERVER_CERT_CHANGE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_ALLOW_UNSAFE_SERVER_CERT_CHANGE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsAllowUnsafeServerCertChange() {
+        return getProperty(JDK_TLS_ALLOW_UNSAFE_SERVER_CERT_CHANGE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_CIPHER_SUITES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_CIPHER_SUITES
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientCipherSuites() {
+        return getProperty(JDK_TLS_CLIENT_CIPHER_SUITES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_DISABLE_EXTENSIONS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_DISABLE_EXTENSIONS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientDisableExtensions() {
+        return getProperty(JDK_TLS_CLIENT_DISABLE_EXTENSIONS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_ENABLE_CA_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_ENABLE_CA_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientEnableCaExtension() {
+        return getProperty(JDK_TLS_CLIENT_ENABLE_CA_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_ENABLE_SESSION_TICKET_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_ENABLE_SESSION_TICKET_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientEnableSessionTicketExtension() {
+        return getProperty(JDK_TLS_CLIENT_ENABLE_SESSION_TICKET_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_ENABLE_STATUS_REQUEST_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_ENABLE_STATUS_REQUEST_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientEnableStatusRequestExtension() {
+        return getProperty(JDK_TLS_CLIENT_ENABLE_STATUS_REQUEST_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientMaxInboundCertificateChainLength() {
+        return getProperty(JDK_TLS_CLIENT_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_PROTOCOLS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_PROTOCOLS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientProtocols() {
+        return getProperty(JDK_TLS_CLIENT_PROTOCOLS);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_TLS_CLIENT_SIGNATURE_SCHEMES}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3409,6 +6664,39 @@ public final class SystemProperties {
      */
     public static String getJdkTlsClientSignatureSchemes() {
         return getProperty(JDK_TLS_CLIENT_SIGNATURE_SCHEMES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_EPHEMERAL_DH_KEY_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_EPHEMERAL_DH_KEY_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsEphemeralDhKeySize() {
+        return getProperty(JDK_TLS_EPHEMERAL_DH_KEY_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_MAX_CERTIFICATE_CHAIN_LENGTH} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_MAX_CERTIFICATE_CHAIN_LENGTH
+     * @since 3.23.0
+     */
+    public static String getJdkTlsMaxCertificateChainLength() {
+        return getProperty(JDK_TLS_MAX_CERTIFICATE_CHAIN_LENGTH);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_MAX_HANDSHAKE_MESSAGE_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_MAX_HANDSHAKE_MESSAGE_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsMaxHandshakeMessageSize() {
+        return getProperty(JDK_TLS_MAX_HANDSHAKE_MESSAGE_SIZE);
     }
 
     /**
@@ -3425,6 +6713,105 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_TLS_REJECT_CLIENT_INITIATED_RENEGOTIATION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_REJECT_CLIENT_INITIATED_RENEGOTIATION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsRejectClientInitiatedRenegotiation() {
+        return getProperty(JDK_TLS_REJECT_CLIENT_INITIATED_RENEGOTIATION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_CIPHER_SUITES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_CIPHER_SUITES
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerCipherSuites() {
+        return getProperty(JDK_TLS_SERVER_CIPHER_SUITES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_DISABLE_EXTENSIONS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_DISABLE_EXTENSIONS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerDisableExtensions() {
+        return getProperty(JDK_TLS_SERVER_DISABLE_EXTENSIONS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_ENABLE_SESSION_TICKET_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_ENABLE_SESSION_TICKET_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerEnableSessionTicketExtension() {
+        return getProperty(JDK_TLS_SERVER_ENABLE_SESSION_TICKET_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_ENABLE_STATUS_REQUEST_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_ENABLE_STATUS_REQUEST_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerEnableStatusRequestExtension() {
+        return getProperty(JDK_TLS_SERVER_ENABLE_STATUS_REQUEST_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerMaxInboundCertificateChainLength() {
+        return getProperty(JDK_TLS_SERVER_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_NEW_SESSION_TICKET} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_NEW_SESSION_TICKET
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerNewSessionTicket() {
+        return getProperty(JDK_TLS_SERVER_NEW_SESSION_TICKET);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_PROTOCOLS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_PROTOCOLS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerProtocols() {
+        return getProperty(JDK_TLS_SERVER_PROTOCOLS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_SESSION_TICKET_TIMEOUT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_SESSION_TICKET_TIMEOUT
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerSessionTicketTimeout() {
+        return getProperty(JDK_TLS_SERVER_SESSION_TICKET_TIMEOUT);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_TLS_SERVER_SIGNATURE_SCHEMES}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3435,6 +6822,94 @@ public final class SystemProperties {
      */
     public static String getJdkTlsServerSignatureSchemes() {
         return getProperty(JDK_TLS_SERVER_SIGNATURE_SCHEMES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_CACHE_LIFETIME} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_CACHE_LIFETIME
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingCacheLifetime() {
+        return getProperty(JDK_TLS_STAPLING_CACHE_LIFETIME);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_CACHE_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_CACHE_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingCacheSize() {
+        return getProperty(JDK_TLS_STAPLING_CACHE_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_IGNORE_EXTENSIONS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_IGNORE_EXTENSIONS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingIgnoreExtensions() {
+        return getProperty(JDK_TLS_STAPLING_IGNORE_EXTENSIONS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_RESPONDER_OVERRIDE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_RESPONDER_OVERRIDE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingResponderOverride() {
+        return getProperty(JDK_TLS_STAPLING_RESPONDER_OVERRIDE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_RESPONDER_URI} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_RESPONDER_URI
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingResponderUri() {
+        return getProperty(JDK_TLS_STAPLING_RESPONDER_URI);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_RESPONSE_TIMEOUT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_RESPONSE_TIMEOUT
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingResponseTimeout() {
+        return getProperty(JDK_TLS_STAPLING_RESPONSE_TIMEOUT);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_USE_EXTENDED_MASTER_SECRET} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_USE_EXTENDED_MASTER_SECRET
+     * @since 3.23.0
+     */
+    public static String getJdkTlsUseExtendedMasterSecret() {
+        return getProperty(JDK_TLS_USE_EXTENDED_MASTER_SECRET);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_UTIL_GZIP_TRY_READ_AHEAD_AFTER_TRAILER} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_UTIL_GZIP_TRY_READ_AHEAD_AFTER_TRAILER
+     * @since 3.23.0
+     */
+    public static String getJdkUtilGzipTryReadAheadAfterTrailer() {
+        return getProperty(JDK_UTIL_GZIP_TRY_READ_AHEAD_AFTER_TRAILER);
     }
 
     /**
@@ -3685,6 +7160,50 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JSSE_ENABLE_FFDHE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JSSE_ENABLE_FFDHE
+     * @since 3.23.0
+     */
+    public static String getJsseEnableFfdhe() {
+        return getProperty(JSSE_ENABLE_FFDHE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JSSE_ENABLE_MFLN_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JSSE_ENABLE_MFLN_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJsseEnableMflnExtension() {
+        return getProperty(JSSE_ENABLE_MFLN_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JSSE_ENABLE_SNI_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JSSE_ENABLE_SNI_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJsseEnableSniExtension() {
+        return getProperty(JSSE_ENABLE_SNI_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JSSE_SSL_ENGINE_ACCEPT_LARGE_FRAGMENTS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JSSE_SSL_ENGINE_ACCEPT_LARGE_FRAGMENTS
+     * @since 3.23.0
+     */
+    public static String getJsseSslEngineAcceptLargeFragments() {
+        return getProperty(JSSE_SSL_ENGINE_ACCEPT_LARGE_FRAGMENTS);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #LINE_SEPARATOR}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3697,13 +7216,12 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #LINE_SEPARATOR}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of {@value #LINE_SEPARATOR}.
+     * The default supplier is invoked at most once.
      *
-     * @param defaultIfAbsent get this Supplier when the property is empty or throws SecurityException.
-     * @return The current value from the system properties map.
+     * @param defaultIfAbsent Supplies the default if the property is absent, empty, or cannot be read. May be {@code null}.
+     * @return The property value, the supplied default, or {@code null} if a default is needed and the supplier is {@code null}.
+     * @throws SecurityException if the default supplier throws one.
      * @since 3.15.0
      */
     public static String getLineSeparator(final Supplier<String> defaultIfAbsent) {
@@ -3712,17 +7230,17 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code "SimpleClassName.Key"} as a {@code long}.
+     *
      * <p>
-     * The parsing rules are as {@link Long#parseLong(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Long#parseLong(String)}.
      * </p>
      *
-     * @param clazz           The Class to use for the SimpleClassName.
+     * @param clazz           The class whose simple name prefixes the key.
      * @param key             The subkey.
-     * @param defaultIfAbsent The default value.
-     * @return A long or {@code defaultIfAbsent}'s value.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code 0L}.
+     * @return The parsed property value or the default.
+     * @throws NumberFormatException if the non-empty property value cannot be parsed as a {@code long}.
      * @see Long#parseLong(String)
      * @see Class#getSimpleName()
      * @since 3.19.0
@@ -3733,16 +7251,16 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code key} as a {@code long}.
+     *
      * <p>
-     * The parsing rules are as {@link Long#parseLong(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Long#parseLong(String)}.
      * </p>
      *
-     * @param key             The key.
-     * @param defaultIfAbsent The default value.
-     * @return A {@code long} or {@code defaultIfAbsent}'s value.
+     * @param key             The system property name.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code 0L}.
+     * @return The parsed property value or the default.
+     * @throws NumberFormatException if the non-empty property value cannot be parsed as a {@code long}.
      * @see Long#parseLong(String)
      */
     public static long getLong(final String key, final LongSupplier defaultIfAbsent) {
@@ -3764,42 +7282,36 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #NETWORK_ADDRESS_CACHE_NEGATIVE_TTL}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the Java security property {@value #NETWORK_ADDRESS_CACHE_NEGATIVE_TTL}.
      *
-     * @return The system property value or {@code null} if the property is absent or a security problem occurs.
+     * @return The configured value, or {@code null} if the security property is absent, empty, or inaccessible.
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static String getNetworkAddressCacheNegativeTtl() {
-        return getProperty(NETWORK_ADDRESS_CACHE_NEGATIVE_TTL);
+        return getSecurityProperty(NETWORK_ADDRESS_CACHE_NEGATIVE_TTL);
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #NETWORK_ADDRESS_CACHE_STALE_TTL}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the Java security property {@value #NETWORK_ADDRESS_CACHE_STALE_TTL}.
      *
-     * @return The system property value or {@code null} if the property is absent or a security problem occurs.
+     * @return The configured value, or {@code null} if the security property is absent, empty, or inaccessible.
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static String getNetworkAddressCacheStaleTtl() {
-        return getProperty(NETWORK_ADDRESS_CACHE_STALE_TTL);
+        return getSecurityProperty(NETWORK_ADDRESS_CACHE_STALE_TTL);
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #NETWORK_ADDRESS_CACHE_TTL}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the Java security property {@value #NETWORK_ADDRESS_CACHE_TTL}.
      *
-     * @return The system property value or {@code null} if the property is absent or a security problem occurs.
+     * @return The configured value, or {@code null} if the security property is absent, empty, or inaccessible.
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static String getNetworkAddressCacheTtl() {
-        return getProperty(NETWORK_ADDRESS_CACHE_TTL);
+        return getSecurityProperty(NETWORK_ADDRESS_CACHE_TTL);
     }
 
     /**
@@ -3906,40 +7418,61 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets a System property, defaulting to {@code null} if the property cannot be read.
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
-     * </p>
+     * Gets a system property with a default value.
      *
      * @param property        The system property name.
-     * @param defaultIfAbsent use this value when the property is empty or throws SecurityException.
-     * @return The system property value or {@code null} if a security problem occurs.
+     * @param defaultIfAbsent The default value, which may be {@code null}.
+     * @return The property value, or {@code defaultIfAbsent} if the name is {@code null} or empty, or the property is absent, empty, or inaccessible.
      */
     static String getProperty(final String property, final String defaultIfAbsent) {
         return getProperty(property, () -> defaultIfAbsent);
     }
 
     /**
-     * Gets a System property, defaulting to {@code null} if the property cannot be read.
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
-     * </p>
+     * Gets a system property with a fallback for missing, empty, or inaccessible values.
+     * The default supplier is invoked at most once.
      *
-     * @param property        The system property name.
-     * @param defaultIfAbsent get this Supplier when the property is empty or throws SecurityException.
-     * @return The system property value or {@code null} if a security problem occurs.
+     * @param property The system property name.
+     * @param defaultIfAbsent Supplies the default if the name or value is empty or the property cannot be read. May be {@code null}.
+     * @return The property value, the supplied default, or {@code null} if a default is needed and the supplier is {@code null}.
+     * @throws SecurityException if the default supplier throws one.
      */
     static String getProperty(final String property, final Supplier<String> defaultIfAbsent) {
-        try {
-            if (StringUtils.isEmpty(property)) {
-                return Suppliers.get(defaultIfAbsent);
-            }
-            return StringUtils.getIfEmpty(System.getProperty(property), defaultIfAbsent);
-        } catch (final SecurityException ignore) {
-            // We are not allowed to look at this property; fall through to the default silently
-            // (the SecurityManager that raises this is terminally deprecated as of Java 17 / JEP 411).
-            return defaultIfAbsent.get();
+        if (StringUtils.isEmpty(property)) {
+            return Suppliers.get(defaultIfAbsent);
         }
+        final String value;
+        try {
+            value = System.getProperty(property);
+        } catch (final SecurityException ignore) {
+            return Suppliers.get(defaultIfAbsent);
+        }
+        return StringUtils.getIfEmpty(value, defaultIfAbsent);
+    }
+
+    /**
+     * Gets a Java security property.
+     *
+     * @param key The security property name.
+     * @return The configured value, or {@code null} if the security property is absent, empty, or inaccessible.
+     */
+    private static String getSecurityProperty(final String key) {
+        try {
+            return StringUtils.defaultIfEmpty(Security.getProperty(key), null);
+        } catch (final SecurityException ignore) {
+            return null;
+        }
+    }
+
+    /**
+     * Gets the current value of the {@value #SOCKS_NON_PROXY_HOSTS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SOCKS_NON_PROXY_HOSTS
+     * @since 3.23.0
+     */
+    public static String getSocksNonProxyHosts() {
+        return getProperty(SOCKS_NON_PROXY_HOSTS);
     }
 
     /**
@@ -3992,6 +7525,17 @@ public final class SystemProperties {
      */
     public static String getStdErrEncoding() {
         return getProperty(STDERR_ENCODING);
+    }
+
+    /**
+     * Gets the current value of the {@value #STDIN_ENCODING} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #STDIN_ENCODING
+     * @since 3.23.0
+     */
+    public static String getStdInEncoding() {
+        return getProperty(STDIN_ENCODING);
     }
 
     /**
@@ -4060,6 +7604,17 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #SUN_NET_HTTP_SERVER_MAX_REQ_HEADER_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SUN_NET_HTTP_SERVER_MAX_REQ_HEADER_SIZE
+     * @since 3.23.0
+     */
+    public static String getSunNetHttpServerMaxReqHeaderSize() {
+        return getProperty(SUN_NET_HTTP_SERVER_MAX_REQ_HEADER_SIZE);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #SUN_NET_HTTP_SERVER_MAX_REQ_TIME}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -4099,6 +7654,17 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #SUN_NET_HTTP_SERVER_PATH_MATCHER} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SUN_NET_HTTP_SERVER_PATH_MATCHER
+     * @since 3.23.0
+     */
+    public static String getSunNetHttpServerPathMatcher() {
+        return getProperty(SUN_NET_HTTP_SERVER_PATH_MATCHER);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #SUN_SECURITY_KRB5_PRINCIPAL}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -4109,6 +7675,28 @@ public final class SystemProperties {
      */
     public static String getSunSecurityKrb5Principal() {
         return getProperty(SUN_SECURITY_KRB5_PRINCIPAL);
+    }
+
+    /**
+     * Gets the current value of the {@value #SUN_SECURITY_SSL_ALLOW_LEGACY_HELLO_MESSAGES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SUN_SECURITY_SSL_ALLOW_LEGACY_HELLO_MESSAGES
+     * @since 3.23.0
+     */
+    public static String getSunSecuritySslAllowLegacyHelloMessages() {
+        return getProperty(SUN_SECURITY_SSL_ALLOW_LEGACY_HELLO_MESSAGES);
+    }
+
+    /**
+     * Gets the current value of the {@value #SUN_SECURITY_SSL_ALLOW_UNSAFE_RENEGOTIATION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SUN_SECURITY_SSL_ALLOW_UNSAFE_RENEGOTIATION
+     * @since 3.23.0
+     */
+    public static String getSunSecuritySslAllowUnsafeRenegotiation() {
+        return getProperty(SUN_SECURITY_SSL_ALLOW_UNSAFE_RENEGOTIATION);
     }
 
     /**
@@ -4185,13 +7773,10 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #USER_NAME}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the {@value #USER_NAME} system property.
      *
-     * @param defaultValue get this Supplier when the property is empty or throws SecurityException.
-     * @return The system property value or {@code defaultValue} if the property is absent or a security problem occurs.
+     * @param defaultValue The default value, which may be {@code null}.
+     * @return The system property value, or {@code defaultValue} if the property is absent, empty, or inaccessible.
      * @since 3.15.0
      */
     public static String getUserName(final String defaultValue) {
@@ -4250,16 +7835,15 @@ public final class SystemProperties {
     }
 
     /**
-     * Tests whether the given property is set.
+     * Tests whether the system property has a readable, non-empty value.
+     *
      * <p>
-     * Short-hand for {@code getProperty(property) != null}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code false}.
+     * An explicitly empty value ({@code ""}) counts as unset. A value containing only whitespace counts as set.
      * </p>
      *
      * @param property The system property name.
-     * @return whether the given property is set.
+     * @return {@code false} if the name is {@code null} or empty, or if the property is absent, empty, or inaccessible. Otherwise, returns {@code true}.
+     * @see #getProperty(String)
      * @since 3.18.0
      */
     public static boolean isPropertySet(final String property) {

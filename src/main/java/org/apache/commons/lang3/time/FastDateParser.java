@@ -40,6 +40,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -561,11 +562,11 @@ public class FastDateParser implements DateParser, Serializable {
         /**
          * Gets a {@link TimeZoneStrategy} that also parses the ISO 8601 extended offset form {@code "+hh:mm"}.
          *
-         * @param locale The Locale.
+         * @param locale The locale, or {@code null} to use {@link Locale#getDefault()}.
          * @return A shared strategy instance for the given Locale.
          */
         static Strategy getIsoExtendedStrategy(final Locale locale) {
-            return ISO_EXTENDED_ZONE_CACHE.computeIfAbsent(LocaleUtils.toLocale(locale), k -> new TimeZoneStrategy(k, true));
+            return getCachedStrategy(ISO_EXTENDED_ZONE_CACHE, LocaleUtils.toLocale(locale), k -> new TimeZoneStrategy(k, true));
         }
 
         /**
@@ -680,7 +681,16 @@ public class FastDateParser implements DateParser, Serializable {
                     }
                 }
                 calendar.set(Calendar.DST_OFFSET, tzInfo.dstOffset);
-                calendar.set(Calendar.ZONE_OFFSET, tzInfo.zone.getRawOffset());
+                final Calendar target = calendar instanceof WeekDateRecorder ? ((WeekDateRecorder) calendar).target : calendar;
+                final TimeZone parserTimeZone = parser.timeZone;
+                if (tzInfo.dstOffset == 0 && parserTimeZone.getRawOffset() != tzInfo.zone.getRawOffset() && parserTimeZone.equals(target.getTimeZone())
+                        && timeZone.equalsIgnoreCase(FastDatePrinter.getTimeZoneDisplay(parserTimeZone, false, TimeZone.SHORT, locale))) {
+                    // A shared abbreviation may resolve to the wrong zone, and the configured zone's current raw offset may differ from its historical offset.
+                    // An explicit ZONE_OFFSET would override the configured zone's rules for the parsed date.
+                    target.clear(Calendar.ZONE_OFFSET);
+                } else {
+                    calendar.set(Calendar.ZONE_OFFSET, tzInfo.zone.getRawOffset());
+                }
             }
         }
 
@@ -896,7 +906,7 @@ public class FastDateParser implements DateParser, Serializable {
     }
 
     /**
-     * Clears the cache.
+     * Clears all locale-specific strategy caches.
      */
     static void clear() {
         Stream.of(CACHES).filter(Objects::nonNull).forEach(ConcurrentMap::clear);
@@ -916,6 +926,26 @@ public class FastDateParser implements DateParser, Serializable {
             }
             return CACHES[field];
         }
+    }
+
+    /**
+     * Gets or creates a strategy for a locale.
+     *
+     * <p>
+     * Callers can supply arbitrarily many distinct locales. On a miss at capacity, clear only the affected cache.
+     * As in {@link AbstractFormatCache}, the limit is approximate under concurrent use.
+     * </p>
+     *
+     * @param cache The cache for this strategy.
+     * @param locale The effective locale.
+     * @param factory Creates a strategy for a missing locale.
+     * @return The shared strategy for the locale.
+     */
+    private static Strategy getCachedStrategy(final ConcurrentMap<Locale, Strategy> cache, final Locale locale, final Function<Locale, Strategy> factory) {
+        if (cache.size() >= AbstractFormatCache.MAX_CACHE_SIZE && !cache.containsKey(locale)) {
+            cache.clear();
+        }
+        return cache.computeIfAbsent(locale, factory);
     }
 
     /**
@@ -1011,7 +1041,7 @@ public class FastDateParser implements DateParser, Serializable {
      *
      * @param pattern  non-null {@link java.text.SimpleDateFormat} compatible pattern
      * @param timeZone non-null time zone to use
-     * @param locale   non-null locale
+     * @param locale   The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      */
     protected FastDateParser(final String pattern, final TimeZone timeZone, final Locale locale) {
         this(pattern, timeZone, locale, null);
@@ -1022,7 +1052,7 @@ public class FastDateParser implements DateParser, Serializable {
      *
      * @param pattern      non-null {@link java.text.SimpleDateFormat} compatible pattern
      * @param timeZone     non-null time zone to use
-     * @param locale       locale, null maps to the default Locale.
+     * @param locale       The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      * @param centuryStart The start of the century for 2 digit year parsing
      * @since 3.5
      */
@@ -1101,9 +1131,8 @@ public class FastDateParser implements DateParser, Serializable {
      * @return A TextStrategy for the field and Locale
      */
     private Strategy getLocaleSpecificStrategy(final int field, final Calendar definingCalendar) {
-        return getCache(field).computeIfAbsent(locale,
-                k -> field == Calendar.ZONE_OFFSET ? new TimeZoneStrategy(locale, false)
-                        : new CaseInsensitiveTextStrategy(field, definingCalendar, locale));
+        return getCachedStrategy(getCache(field), locale,
+                k -> field == Calendar.ZONE_OFFSET ? new TimeZoneStrategy(k, false) : new CaseInsensitiveTextStrategy(field, definingCalendar, k));
     }
 
     /*
@@ -1153,9 +1182,9 @@ public class FastDateParser implements DateParser, Serializable {
             return getLocaleSpecificStrategy(Calendar.AM_PM, definingCalendar);
         case 'd':
             return DAY_OF_MONTH_STRATEGY;
-        case 'h': // Hour in am/pm (1-12), i.e. midday/midnight is 12, not 0
+        case 'h': // Hour on a 12-hour clock (1-12); noon and midnight are 12, not 0.
             return HOUR12_STRATEGY;
-        case 'k': // Hour in day (1-24), i.e. midnight is 24, not 0
+        case 'k': // Hour on a 24-hour clock (1-24); midnight is 24, not 0.
             return HOUR24_OF_DAY_STRATEGY;
         case 'm':
             return MINUTE_STRATEGY;
@@ -1277,15 +1306,9 @@ public class FastDateParser implements DateParser, Serializable {
     }
 
     /**
-     * Parses a formatted date string according to the format. Updates the Calendar with parsed fields. Upon success, the ParsePosition index is updated to
-     * indicate how much of the source text was consumed. Not all source text needs to be consumed. Upon parse failure, ParsePosition error index is updated to
-     * the offset of the source text which does not match the supplied format.
+     * {@inheritDoc}
      *
-     * @param source   The text to parse.
-     * @param pos      On input, the position in the source to start parsing, on output, updated position.
-     * @param calendar The calendar into which to set parsed fields.
-     * @return true, if source has been parsed (pos parsePosition is updated); otherwise false (and pos errorIndex is updated)
-     * @throws IllegalArgumentException Thrown when Calendar has been set to be not lenient, and a parsed field is out of range.
+     * @throws IllegalArgumentException {@inheritDoc}
      */
     @Override
     public boolean parse(final String source, final ParsePosition pos, final Calendar calendar) {

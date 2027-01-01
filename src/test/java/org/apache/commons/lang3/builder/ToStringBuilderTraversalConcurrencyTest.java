@@ -30,8 +30,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import org.apache.commons.lang3.AbstractLangTest;
-import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -50,7 +48,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * so the assertions also check that root registration and traversal cleanup remain local to each thread.
  * </p>
  */
-class ToStringBuilderTraversalConcurrencyTest extends AbstractLangTest {
+class ToStringBuilderTraversalConcurrencyTest extends AbstractBuilderTest {
 
     /**
      * Waits for both workers to reach the shared object's rendering callback.
@@ -61,7 +59,7 @@ class ToStringBuilderTraversalConcurrencyTest extends AbstractLangTest {
      * </p>
      *
      * @param barrier the barrier shared by the two workers.
-     * @throws IllegalStateException if synchronization is interrupted, times out, or the barrier is broken.
+     * @throws IllegalStateException Thrown if synchronization is interrupted, times out, or the barrier is broken.
      */
     private static void awaitOtherTraversal(final CyclicBarrier barrier) {
         try {
@@ -152,7 +150,7 @@ class ToStringBuilderTraversalConcurrencyTest extends AbstractLangTest {
         try {
             // Each worker reuses its own style; multiline indentation is mutable and must not be shared between threads.
             final RecursiveToStringStyle style = createStyle(multiline, shared, barrier);
-            final String identity = ObjectUtils.identityToString(shared);
+            final String identity = expectedIdentity(shared);
             for (int i = 0; i < 100; i++) {
                 final String output = new ToStringBuilder(new Object[0], style).append("first", shared).append("second", shared).toString();
                 assertEquals(2, StringUtils.countMatches(output, identity));
@@ -181,7 +179,7 @@ class ToStringBuilderTraversalConcurrencyTest extends AbstractLangTest {
      * </p>
      *
      * @param multiline whether to exercise the multiline recursive style instead of the single-line recursive style.
-     * @throws Exception if a worker fails, a wait times out, or the test thread is interrupted.
+     * @throws Exception Thrown if a worker fails, a wait times out, or the test thread is interrupted.
      */
     @ParameterizedTest(name = "multiline={0}")
     @ValueSource(booleans = { false, true })

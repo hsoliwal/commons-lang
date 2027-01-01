@@ -583,14 +583,13 @@ public class BooleanUtils {
      * is {@code false}, everything else is {@code true}.
      *
      * <pre>
-     *   BooleanUtils.toBoolean(0) = Boolean.FALSE
-     *   BooleanUtils.toBoolean(1) = Boolean.TRUE
-     *   BooleanUtils.toBoolean(2) = Boolean.TRUE
+     *   BooleanUtils.toBooleanObject(0) = Boolean.FALSE
+     *   BooleanUtils.toBooleanObject(1) = Boolean.TRUE
+     *   BooleanUtils.toBooleanObject(2) = Boolean.TRUE
      * </pre>
      *
-     * @param value  The int to convert
-     * @return Boolean.TRUE if non-zero, Boolean.FALSE if zero,
-     *  {@code null} if {@code null}
+     * @param value The int to convert.
+     * @return {@link Boolean#TRUE} if non-zero, {@link Boolean#FALSE} if zero.
      */
     public static Boolean toBooleanObject(final int value) {
         return value == 0 ? Boolean.FALSE : Boolean.TRUE;
@@ -652,9 +651,9 @@ public class BooleanUtils {
      * </p>
      *
      * <pre>
-     *   BooleanUtils.toBooleanObject(Integer.valueOf(0))    = Boolean.FALSE
-     *   BooleanUtils.toBooleanObject(Integer.valueOf(1))    = Boolean.TRUE
-     *   BooleanUtils.toBooleanObject(Integer.valueOf(null)) = null
+     *   BooleanUtils.toBooleanObject(Integer.valueOf(0)) = Boolean.FALSE
+     *   BooleanUtils.toBooleanObject(Integer.valueOf(1)) = Boolean.TRUE
+     *   BooleanUtils.toBooleanObject((Integer) null)     = null
      * </pre>
      *
      * @param value  The Integer to convert
@@ -738,17 +737,17 @@ public class BooleanUtils {
      *   // Case is not significant
      *   BooleanUtils.toBooleanObject(null)    = null
      *   BooleanUtils.toBooleanObject("true")  = Boolean.TRUE
-     *   BooleanUtils.toBooleanObject("T")     = Boolean.TRUE // i.e. T[RUE]
+     *   BooleanUtils.toBooleanObject("T")     = Boolean.TRUE // that is, T[RUE]
      *   BooleanUtils.toBooleanObject("false") = Boolean.FALSE
-     *   BooleanUtils.toBooleanObject("f")     = Boolean.FALSE // i.e. f[alse]
+     *   BooleanUtils.toBooleanObject("f")     = Boolean.FALSE // that is, f[alse]
      *   BooleanUtils.toBooleanObject("No")    = Boolean.FALSE
-     *   BooleanUtils.toBooleanObject("n")     = Boolean.FALSE // i.e. n[o]
+     *   BooleanUtils.toBooleanObject("n")     = Boolean.FALSE // that is, n[o]
      *   BooleanUtils.toBooleanObject("on")    = Boolean.TRUE
      *   BooleanUtils.toBooleanObject("ON")    = Boolean.TRUE
      *   BooleanUtils.toBooleanObject("off")   = Boolean.FALSE
      *   BooleanUtils.toBooleanObject("oFf")   = Boolean.FALSE
      *   BooleanUtils.toBooleanObject("yes")   = Boolean.TRUE
-     *   BooleanUtils.toBooleanObject("Y")     = Boolean.TRUE // i.e. Y[ES]
+     *   BooleanUtils.toBooleanObject("Y")     = Boolean.TRUE // that is, Y[ES]
      *   BooleanUtils.toBooleanObject("1")     = Boolean.TRUE
      *   BooleanUtils.toBooleanObject("0")     = Boolean.FALSE
      *   BooleanUtils.toBooleanObject("blue")  = null

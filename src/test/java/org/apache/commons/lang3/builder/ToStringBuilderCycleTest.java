@@ -31,12 +31,12 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import org.apache.commons.lang3.AbstractLangTest;
-import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -53,7 +53,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * registered: completing the current output must release its state without waiting for the entire root registry to become empty.
  * </p>
  */
-class ToStringBuilderCycleTest extends AbstractLangTest {
+class ToStringBuilderCycleTest extends AbstractBuilderTest {
 
     /**
      * Supplies fields that reflection can render to distinguish a cycle edge from a shared branch.
@@ -274,6 +274,27 @@ class ToStringBuilderCycleTest extends AbstractLangTest {
         }
     }
 
+    @Test
+    void testAppendObjectArrayAsRoot() {
+        final Object[] array = { "value" };
+        final ToStringBuilder builder = new ToStringBuilder(array, ToStringStyle.DEFAULT_STYLE).append(array);
+        assertTrue(ToStringStyle.isRegistered(array));
+        assertEquals(expectedIdentity(array) + "[{value}]", complete(builder));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Style.class)
+    void testIndirectArrayCycle(final Style kind) {
+        final ToStringStyle style = kind.factory.get();
+        final Object root = new Object();
+        final Object[] array = new Object[1];
+        array[0] = new Object[] { array };
+        final String output = complete(new ToStringBuilder(root, style).append(array));
+        assertEquals(2, StringUtils.countMatches(output, '{'));
+        assertTrue(output.contains(expectedIdentity(array)));
+        assertEquals(output, complete(new ToStringBuilder(root, style).append((Object) array)));
+    }
+
     /**
      * Tests a long chain whose final edge closes a cycle and whose nodes all share a reference to the middle node.
      *
@@ -308,7 +329,7 @@ class ToStringBuilderCycleTest extends AbstractLangTest {
             for (int i = 0; i < depth; i++) {
                 assertEquals(1, StringUtils.countMatches(output, "id=" + i + ","), "Node " + i + " must be detailed exactly once");
             }
-            assertTrue(output.contains("next=" + ObjectUtils.identityToString(nodes[backEdge])));
+            assertTrue(output.contains("next=" + expectedIdentity(nodes[backEdge])));
             assertTrue(output.length() < 1_000_000, "Cycle output must remain bounded");
         });
     }
@@ -340,9 +361,9 @@ class ToStringBuilderCycleTest extends AbstractLangTest {
         map.put("shared", shared);
         assertRepeatedOutput(graph, style, mode, abandoned, output -> {
             // The array -> list -> map -> array cycle closes with an identity reference, not another expansion.
-            final String graphIdentity = ObjectUtils.identityToString(graph);
+            final String graphIdentity = expectedIdentity(graph);
             assertEquals(mode == RenderMode.REFLECTION ? 2 : 1, StringUtils.countMatches(output, graphIdentity));
-            final String childIdentity = ObjectUtils.identityToString(shared);
+            final String childIdentity = expectedIdentity(shared);
             assertEquals(2, StringUtils.countMatches(output, childIdentity));
             // Recursive styles detail the shared child once; the default style uses its own Object.toString() both times.
             assertEquals(style == Style.DEFAULT ? 0 : 1, StringUtils.countMatches(output, childIdentity + "["));

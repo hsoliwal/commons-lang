@@ -18,25 +18,19 @@
 package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.Comparator;
-import java.util.Objects;
+import java.util.function.BiConsumer;
 
-import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.ClassUtils;
-import org.apache.commons.lang3.stream.Streams;
+import org.apache.commons.lang3.ObjectUtils;
 
 /**
  * Assists in implementing {@link Object#toString()} methods using reflection.
  *
  * <p>
- * This class uses reflection to determine the fields to append. Because these fields are usually private, the class
- * uses {@link java.lang.reflect.AccessibleObject#setAccessible(java.lang.reflect.AccessibleObject[], boolean)} to
- * change the visibility of the fields. This will fail under a security manager, unless the appropriate permissions are
- * set up correctly.
+ * By default, this class calls {@code setAccessible(true)} to read private fields. When forced access is disabled, it reads only public fields
+ * accessible under normal Java access checks. Other accepted fields are rendered as null or omitted if {@link #isExcludeNullValues()} is true.
+ * See {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} for details on the {@code "AbstractReflection.forceAccessible"} system property.
  * </p>
  * <p>
  * Using reflection to access (private) fields circumvents any synchronization protection guarding access to these
@@ -91,7 +85,7 @@ import org.apache.commons.lang3.stream.Streams;
  * </p>
  *
  * <p>
- * <strong>Note:</strong> the default {@link ToStringStyle} will only do a "shallow" formatting, i.e. composed objects are not
+ * <strong>Note:</strong> the default {@link ToStringStyle} will only do a "shallow" formatting, that is, composed objects are not
  * further traversed. To get "deep" formatting, use an instance of {@link RecursiveToStringStyle}.
  * </p>
  *
@@ -100,41 +94,11 @@ import org.apache.commons.lang3.stream.Streams;
 public class ReflectionToStringBuilder extends ToStringBuilder {
 
     /**
-     * Converts the given Collection into an array of Strings. The returned array does not contain {@code null}
-     * entries. Note that {@link Arrays#sort(Object[])} will throw an {@link NullPointerException} if an array element
-     * is {@code null}.
-     *
-     * @param collection
-     *            The collection to convert
-     * @return A new array of Strings.
-     */
-    static String[] toNoNullStringArray(final Collection<String> collection) {
-        if (collection == null) {
-            return ArrayUtils.EMPTY_STRING_ARRAY;
-        }
-        return toNoNullStringArray(collection.toArray());
-    }
-
-    /**
-     * Returns a new array of Strings without null elements. Internal method used to normalize exclude lists
-     * (arrays and collections). Note that {@link Arrays#sort(Object[])} will throw an {@link NullPointerException}
-     * if an array element is {@code null}.
-     *
-     * @param array
-     *            The array to check
-     * @return The given array or a new array without null.
-     */
-    static String[] toNoNullStringArray(final Object[] array) {
-        return Streams.nonNull(array).map(Objects::toString).toArray(String[]::new);
-    }
-
-    /**
      * Builds a {@code toString} value using the default {@link ToStringStyle} through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -150,16 +114,15 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @see ToStringSummary
      */
     public static String toString(final Object object) {
-        return toString(object, null, false, false, null);
+        return toString(object, null);
     }
 
     /**
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -181,16 +144,16 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @see ToStringSummary
      */
     public static String toString(final Object object, final ToStringStyle style) {
-        return toString(object, style, false, false, null);
+        // Recursive styles use this overload for every nested object. With no setters to invoke, no traversal snapshot is needed.
+        return new ReflectionToStringBuilder(object, style).toString();
     }
 
     /**
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -225,9 +188,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -270,9 +232,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -325,9 +286,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -370,8 +330,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     public static <T> String toString(
             final T object, final ToStringStyle style, final boolean outputTransients,
             final boolean outputStatics, final Class<? super T> reflectUpToClass) {
-        return new ReflectionToStringBuilder(object, style, null, reflectUpToClass, outputTransients, outputStatics)
-                .toString();
+        return toString(object, style, outputTransients, outputStatics, false, reflectUpToClass);
     }
 
     /**
@@ -384,7 +343,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return The toString value.
      */
     public static String toStringExclude(final Object object, final Collection<String> excludeFieldNames) {
-        return toStringExclude(object, toNoNullStringArray(excludeFieldNames));
+        return toStringFieldNames(object, toSortedFieldNames(excludeFieldNames), (builder, names) -> builder.excludeFieldNames = names);
     }
 
     /**
@@ -397,7 +356,25 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return The toString value.
      */
     public static String toStringExclude(final Object object, final String... excludeFieldNames) {
-        return new ReflectionToStringBuilder(object).setExcludeFieldNames(excludeFieldNames).toString();
+        return toStringFieldNames(object, excludeFieldNames, ReflectionToStringBuilder::setExcludeFieldNames);
+    }
+
+    /**
+     * Formats the object using the supplied field names.
+     *
+     * <p>
+     * Collection overloads copy and sort the names before the style's {@code appendStart} callback. Varargs overloads use the setters to do so afterward.
+     * </p>
+     *
+     * @param object the object to format.
+     * @param fieldNames the names to include or exclude, or {@code null}.
+     * @param setter sets the field names on the builder.
+     * @return the formatted object.
+     */
+    private static String toStringFieldNames(final Object object, final String[] fieldNames, final BiConsumer<ReflectionToStringBuilder, String[]> setter) {
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(object);
+        setter.accept(builder, fieldNames);
+        return builder.toString();
     }
 
     /**
@@ -411,7 +388,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     public static String toStringInclude(final Object object, final Collection<String> includeFieldNames) {
-        return toStringInclude(object, toNoNullStringArray(includeFieldNames));
+        return toStringFieldNames(object, toSortedFieldNames(includeFieldNames), (builder, names) -> builder.includeFieldNames = names);
     }
 
     /**
@@ -426,7 +403,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     public static String toStringInclude(final Object object, final String... includeFieldNames) {
-        return new ReflectionToStringBuilder(object).setIncludeFieldNames(includeFieldNames).toString();
+        return toStringFieldNames(object, includeFieldNames, ReflectionToStringBuilder::setIncludeFieldNames);
     }
 
     /**
@@ -438,6 +415,12 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Whether or not to append transient fields.
      */
     private boolean appendTransients;
+
+    /**
+     * Buffer position after the style starts an array root, or {@code -1} for other roots.
+     */
+    @ToStringExclude
+    private final transient int arrayContentStart = ObjectUtils.isArray(super.getObject()) ? super.getStringBuffer().length() : -1;
 
     /**
      * Whether or not to append fields that are null.
@@ -457,6 +440,12 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     protected String[] includeFieldNames;
+
+    /**
+     * Whether the style wrote the complete root value, including its delimiters.
+     */
+    @ToStringExclude
+    private transient boolean rootValueWritten;
 
     /**
      * The last super class to stop appending fields for.
@@ -537,10 +526,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     public <T> ReflectionToStringBuilder(
             final T object, final ToStringStyle style, final StringBuffer buffer,
             final Class<? super T> reflectUpToClass, final boolean outputTransients, final boolean outputStatics) {
-        super(object, style, buffer);
-        setUpToClass(reflectUpToClass);
-        setAppendTransients(outputTransients);
-        setAppendStatics(outputStatics);
+        this(object, style, buffer, reflectUpToClass, outputTransients, outputStatics, null, ToStringStyle.saveTraversal(buffer));
     }
 
     /**
@@ -568,11 +554,32 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
             final T object, final ToStringStyle style, final StringBuffer buffer,
             final Class<? super T> reflectUpToClass, final boolean outputTransients, final boolean outputStatics,
             final boolean excludeNullValues) {
+        this(object, style, buffer, reflectUpToClass, outputTransients, outputStatics, excludeNullValues, ToStringStyle.saveTraversal(buffer));
+    }
+
+    /**
+     * Applies the constructor settings in order and releases the output if a setter fails.
+     *
+     * @param object the object being formatted.
+     * @param style the style to use, or {@code null} for the default.
+     * @param buffer the output buffer, or {@code null} to create one.
+     * @param reflectUpToClass the last superclass to include.
+     * @param outputTransients whether to include transient fields.
+     * @param outputStatics whether to include static fields.
+     * @param excludeNullValues whether to exclude null values, or {@code null} to skip the setter.
+     * @param restoreTraversal restores earlier visits on failure, or {@code null} for a new traversal.
+     */
+    private ReflectionToStringBuilder(final Object object, final ToStringStyle style, final StringBuffer buffer, final Class<?> reflectUpToClass,
+            final boolean outputTransients, final boolean outputStatics, final Boolean excludeNullValues, final Runnable restoreTraversal) {
         super(object, style, buffer);
-        setUpToClass(reflectUpToClass);
-        setAppendTransients(outputTransients);
-        setAppendStatics(outputStatics);
-        setExcludeNullValues(excludeNullValues);
+        configure(restoreTraversal, () -> {
+            setUpToClass(reflectUpToClass);
+            setAppendTransients(outputTransients);
+            setAppendStatics(outputStatics);
+            if (excludeNullValues != null) {
+                setExcludeNullValues(excludeNullValues);
+            }
+        });
     }
 
     /**
@@ -588,25 +595,12 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return Whether or not to append the given {@link Field}.
      */
     protected boolean accept(final Field field) {
-        if (field.getName().indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) != -1) {
-            // Reject field from inner class.
-            return false;
-        }
-        if (Modifier.isTransient(field.getModifiers()) && !isAppendTransients()) {
-            // Reject transient fields.
-            return false;
-        }
-        if (Modifier.isStatic(field.getModifiers()) && !isAppendStatics()) {
-            // Reject static fields.
-            return false;
-        }
-        if (this.excludeFieldNames != null && Arrays.binarySearch(this.excludeFieldNames, field.getName()) >= 0) {
-            // Reject fields from the getExcludeFieldNames list.
+        if (!acceptField(field, this, ReflectionToStringBuilder::isAppendTransients, ReflectionToStringBuilder::isAppendStatics)
+                || containsFieldName(excludeFieldNames, field)) {
             return false;
         }
         if (ArrayUtils.isNotEmpty(includeFieldNames)) {
-            // Accept fields from the getIncludeFieldNames list. {@code null} or empty means all fields are included. All fields are included by default.
-            return Arrays.binarySearch(this.includeFieldNames, field.getName()) >= 0;
+            return containsFieldName(includeFieldNames, field);
         }
         return !field.isAnnotationPresent(ToStringExclude.class);
     }
@@ -624,48 +618,48 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      */
     protected void appendFieldsIn(final Class<?> clazz) {
         if (clazz.isArray()) {
-            reflectionAppendArray(getObject());
+            if (!rootValueWritten) {
+                reflectionAppendArray(getObject());
+            }
             return;
         }
-        // The elements in the returned array are not sorted and are not in any particular order.
-        final Field[] fields = ArraySorter.sort(clazz.getDeclaredFields(), Comparator.comparing(Field::getName));
-        for (final Field field : fields) {
+        for (final Field field : getSortedDeclaredFields(clazz)) {
             final String fieldName = field.getName();
             if (accept(field)) {
-                setAccessible(field);
-                try {
-                    // Warning: Field.get(Object) creates wrappers objects
-                    // for primitive types.
-                    final Object fieldValue = field.isAccessible() ? getValue(field) : null;
-                    if (!excludeNullValues || fieldValue != null) {
-                        this.append(fieldName, fieldValue, !field.isAnnotationPresent(ToStringSummary.class));
+                Object fieldValue = null;
+                if (prepareField(field)) {
+                    try {
+                        fieldValue = getValue(field);
+                    } catch (final IllegalAccessException e) {
+                        if (isForceAccessible()) {
+                            throw new IllegalStateException(e);
+                        }
                     }
-                } catch (final IllegalAccessException e) {
-                    // this can't happen. Would get a Security exception instead throw a runtime exception in case the
-                    // impossible happens.
-                    throw new IllegalStateException(e);
+                }
+                if (!excludeNullValues || fieldValue != null) {
+                    this.append(fieldName, fieldValue, !field.isAnnotationPresent(ToStringSummary.class));
                 }
             }
         }
     }
 
     /**
-     * Gets the excludeFieldNames.
+     * Gets the field names to exclude.
      *
-     * @return The excludeFieldNames.
+     * @return A copy of the field names to exclude, or {@code null} if the filter is unset.
      */
     public String[] getExcludeFieldNames() {
-        return this.excludeFieldNames.clone();
+        return ArrayUtils.clone(excludeFieldNames);
     }
 
     /**
-     * Gets the includeFieldNames
+     * Gets the field names to include.
      *
-     * @return The includeFieldNames.
+     * @return A copy of the field names to include, or {@code null} if the filter is unset.
      * @since 3.13.0
      */
     public String[] getIncludeFieldNames() {
-        return this.includeFieldNames.clone();
+        return ArrayUtils.clone(includeFieldNames);
     }
 
     /**
@@ -721,14 +715,26 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     }
 
     /**
-     * Appends to the {@code toString} an {@link Object} array.
+     * Appends a primitive or object array to the {@code toString}.
+     *
+     * <p>
+     * If the style writes the array as a complete root value, {@link #toString()} does not append it again.
+     * </p>
      *
      * @param array
      *            the array to add to the {@code toString}
      * @return {@code this} instance.
      */
     public ReflectionToStringBuilder reflectionAppendArray(final Object array) {
-        appenTraversal(() -> getStyle().reflectionAppendArrayDetail(getStringBuffer(), null, array));
+        appenTraversal(() -> {
+            final ToStringStyle style = getStyle();
+            final StringBuffer buffer = getStringBuffer();
+            if (isRootOutput(style, buffer, array) && buffer.length() == arrayContentStart) {
+                rootValueWritten = style.appendRootArray(buffer, array);
+            } else {
+                style.appendReflectedArray(buffer, array);
+            }
+        });
         return this;
     }
 
@@ -761,12 +767,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return {@code this}
      */
     public ReflectionToStringBuilder setExcludeFieldNames(final String... excludeFieldNamesParam) {
-        if (excludeFieldNamesParam == null) {
-            this.excludeFieldNames = null;
-        } else {
-            // clone and remove nulls
-            this.excludeFieldNames = ArraySorter.sort(toNoNullStringArray(excludeFieldNamesParam));
-        }
+        this.excludeFieldNames = toSortedFieldNames(excludeFieldNamesParam);
         return this;
     }
 
@@ -790,12 +791,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     public ReflectionToStringBuilder setIncludeFieldNames(final String... includeFieldNamesParam) {
-        if (includeFieldNamesParam == null) {
-            this.includeFieldNames = null;
-        } else {
-            // clone and remove nulls
-            this.includeFieldNames = ArraySorter.sort(toNoNullStringArray(includeFieldNamesParam));
-        }
+        this.includeFieldNames = toSortedFieldNames(includeFieldNamesParam);
         return this;
     }
 
@@ -818,26 +814,27 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     /**
      * Gets the String built by this builder.
      *
-     * @return The built string
+     * <p>
+     * If the object is {@code null}, this method returns the style's null text without modifying the buffer.
+     * </p>
+     *
+     * @return The built string.
      */
     @Override
     public String toString() {
-        final boolean owner = startTraversal();
-        try {
+        return completeTraversal(() -> {
             if (getObject() == null) {
                 return getStyle().getNullText();
             }
             validate();
             Class<?> clazz = getObject().getClass();
-            appendFieldsIn(clazz);
-            while (clazz.getSuperclass() != null && clazz != getUpToClass()) {
-                clazz = clazz.getSuperclass();
+            do {
                 appendFieldsIn(clazz);
-            }
-            return super.toString();
-        } finally {
-            endTraversal(owner);
-        }
+                // Consult the overridable limit only when there is a superclass to visit.
+                clazz = clazz == Object.class ? null : nextSuperclass(clazz, getUpToClass());
+            } while (clazz != null);
+            return rootValueWritten ? toStringRootValue() : toStringInTraversal();
+        });
     }
 
     /**
@@ -845,7 +842,6 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      */
     private void validate() {
         if (ArrayUtils.containsAny(this.excludeFieldNames, (Object[]) this.includeFieldNames)) {
-            ToStringStyle.unregister(getObject());
             throw new IllegalStateException("includeFieldNames and excludeFieldNames must not intersect");
         }
     }

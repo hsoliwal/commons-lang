@@ -80,7 +80,7 @@ import org.apache.commons.lang3.Validate;
  * <tr><td>[d'd'H'h'm'm']s's'</td><td>1d0s</td><td>1h0s</td><td>1m0s</td><td>0s</td></tr>
  * <tr><td>[d'd'H'h'm'm's's']</td><td>1d</td><td>1h</td><td>1m</td><td></td></tr>
  * <tr><td>['{'d'}']HH':'mm</td><td>{1}00:00</td><td>01:00</td><td>00:01</td><td>00:00</td></tr>
- * <tr><td>['{'dd'}']['&lt;'HH'&gt;']['('mm')']</td><td>{01}</td><td>&lt;01&gt;</td><td>(00)</td><td></td></tr>
+ * <tr><td>['{'dd'}']['&lt;'HH'&gt;']['('mm')']</td><td>{01}</td><td>&lt;01&gt;</td><td>(01)</td><td></td></tr>
  * <tr><td>[dHms]</td><td>1</td><td>1</td><td>1</td><td></td></tr>
  * </table>
  * <p>
@@ -406,7 +406,8 @@ public class DurationFormatUtils {
      * The format used is the ISO 8601 period format.
      * </p>
      * <p>
-     * This method formats durations using the days and lower fields of the ISO format pattern, such as P7D6TH5M4.321S.
+     * This method formats durations using the days and lower fields of the ISO format pattern, with zero years and months, such as
+     * P0Y0M7DT6H5M4.321S.
      * </p>
      *
      * @param durationMillis The duration to format.
@@ -656,6 +657,7 @@ public class DurationFormatUtils {
                 }
                 optionalIndex++;
                 inOptional = true;
+                buffer = null;
                 previous = null;
                 break;
             case ']':
@@ -663,6 +665,7 @@ public class DurationFormatUtils {
                     throw new IllegalArgumentException("Attempting to close unopened optional block at index: " + i);
                 }
                 inOptional = false;
+                buffer = null;
                 previous = null;
                 break;
             case '\'':
@@ -729,10 +732,10 @@ public class DurationFormatUtils {
                 buffer = null;
             }
         }
-        if (inLiteral) { // i.e. we have not found the end of the literal
+        if (inLiteral) { // The quoted literal is not closed.
             throw new IllegalArgumentException("Unmatched quote in format: " + format);
         }
-        if (inOptional) { // i.e. we have not found the end of the literal
+        if (inOptional) { // The optional block is not closed.
             throw new IllegalArgumentException("Unmatched optional in format: " + format);
         }
         return list.toArray(Token.EMPTY_ARRAY);

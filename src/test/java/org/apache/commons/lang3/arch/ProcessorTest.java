@@ -17,15 +17,43 @@
 
 package org.apache.commons.lang3.arch;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.arch.Processor.Arch;
 import org.apache.commons.lang3.arch.Processor.Type;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class ProcessorTest extends AbstractLangTest {
+
+    @Test
+    void testConstructorNullArch() {
+        final Processor processor = new Processor(null, Type.X86);
+        assertSame(Arch.UNKNOWN, processor.getArch());
+        assertSame(Type.X86, processor.getType());
+        assertEquals("x86 Unknown", processor.toString());
+    }
+
+    @Test
+    void testConstructorNullArchAndType() {
+        final Processor processor = new Processor(null, null);
+        assertSame(Arch.UNKNOWN, processor.getArch());
+        assertSame(Type.UNKNOWN, processor.getType());
+        assertEquals("Unknown Unknown", processor.toString());
+    }
+
+    @Test
+    void testConstructorNullType() {
+        final Processor processor = new Processor(Arch.BIT_64, null);
+        assertSame(Arch.BIT_64, processor.getArch());
+        assertSame(Type.UNKNOWN, processor.getType());
+        assertEquals("Unknown 64-bit", processor.toString());
+    }
 
     @Test
     void testIs32Bit() {
@@ -80,6 +108,34 @@ class ProcessorTest extends AbstractLangTest {
         Processor processor = new Processor(Arch.BIT_32, Type.X86);
         assertTrue(processor.isX86());
         processor = new Processor(Arch.BIT_64, Type.AARCH_64);
+        assertFalse(processor.isX86());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Type.class)
+    void testProcessorTypePredicates(final Type type) {
+        final Processor processor = new Processor(Arch.UNKNOWN, type);
+        assertEquals(type == Type.ARM, processor.isArm());
+        assertEquals(type == Type.LOONGARCH, processor.isLoongArch());
+        assertEquals(type == Type.MIPS, processor.isMips());
+        assertEquals(type == Type.S390, processor.isS390());
+        assertEquals(type == Type.SPARC, processor.isSparc());
+    }
+
+    @Test
+    void testToString() {
+        assertEquals("x86 64-bit", new Processor(Arch.BIT_64, Type.X86).toString());
+    }
+
+    @Test
+    void testUnknownArchAndType() {
+        final Processor processor = new Processor(Arch.UNKNOWN, Type.UNKNOWN);
+        assertFalse(processor.is32Bit());
+        assertFalse(processor.is64Bit());
+        assertFalse(processor.isAarch64());
+        assertFalse(processor.isIA64());
+        assertFalse(processor.isPPC());
+        assertFalse(processor.isRISCV());
         assertFalse(processor.isX86());
     }
 }

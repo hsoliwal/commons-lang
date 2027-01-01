@@ -40,6 +40,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.ReadsDefaultLocale;
 
 /**
  * Tests {@link RandomStringUtils}.
@@ -258,7 +259,7 @@ class RandomStringUtilsTest extends AbstractLangTest {
     }
 
     /**
-     * Test homogeneity of random strings generated -- i.e., test that characters show up with expected frequencies in generated strings. Will fail randomly
+     * Tests the homogeneity of generated random strings by checking that characters occur with the expected frequencies. This test will fail randomly
      * about 1 in 100,000 times. Repeated failures indicate a problem.
      *
      * @param rsu The instance to test.
@@ -393,7 +394,7 @@ class RandomStringUtilsTest extends AbstractLangTest {
 
     /**
      * The {@code letters && digits} ASCII fast path clamps {@code start} up to {@code '0'} and {@code end} down to
-     * {@code 'z' + 1}. A range sitting entirely above the alphanumerics, e.g. {@code ['z' + 1, 0x7f)}, collapses to
+     * {@code 'z' + 1}. A range sitting entirely above the alphanumerics, for example, {@code ['z' + 1, 0x7f)}, collapses to
      * {@code start >= end} after that clamp. It must throw a clear range IllegalArgumentException, not fall through to
      * {@code nextBits(0)} which reports the unrelated "number of bits must be between 1 and 32".
      */
@@ -403,6 +404,32 @@ class RandomStringUtilsTest extends AbstractLangTest {
                 () -> RandomStringUtils.random(10, 'z' + 1, 0x7f, true, true, null, new Random(42)));
         assertTrue(e.getMessage() != null && !e.getMessage().contains("number of bits"),
                 () -> "Expected a range-validation message but got: " + e.getMessage());
+    }
+
+    /**
+     * Tests the exception message for a negative count with the default range.
+     *
+     * @param rsu the RandomStringUtils instance.
+     */
+    @ParameterizedTest
+    @MethodSource("randomProvider")
+    @ReadsDefaultLocale
+    void testNegativeCountMessageWithDefaultRange(final RandomStringUtils rsu) {
+        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> rsu.next(-5));
+        assertEquals(String.format("Requested random string length %,d is less than 0.", -5), ex.getMessage());
+    }
+
+    /**
+     * Tests the exception message for a negative count with an explicit range.
+     *
+     * @param rsu the RandomStringUtils instance.
+     */
+    @ParameterizedTest
+    @MethodSource("randomProvider")
+    @ReadsDefaultLocale
+    void testNegativeCountMessageWithExplicitRange(final RandomStringUtils rsu) {
+        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> rsu.next(-5, 'a', 'z' + 1, false, false));
+        assertEquals(String.format("Requested random string length %,d is less than 0.", -5), ex.getMessage());
     }
 
     /**
@@ -1083,5 +1110,19 @@ class RandomStringUtilsTest extends AbstractLangTest {
         for (int seed = 0; seed < 20; seed++) {
             assertEquals(StringUtils.repeat('x', 100), RandomStringUtils.random(100, 0, 64, true, false, chars, new Random(seed)));
         }
+    }
+
+    @Test
+    void testZeroLengthWithEmptyCharacterSet() {
+        assertEquals("", RandomStringUtils.random(0, 0, 0, false, false, new char[0], new Random(0)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("randomProvider")
+    void testZeroLengthWithEmptyCharacterSet(final RandomStringUtils rsu) {
+        final char[] chars = new char[0];
+        assertEquals("", rsu.next(0, chars));
+        assertEquals("", rsu.next(0, 0, 0, false, false, chars));
+        assertEquals("", rsu.next(0, ""));
     }
 }

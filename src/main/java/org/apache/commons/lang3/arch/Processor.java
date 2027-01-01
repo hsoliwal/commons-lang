@@ -16,6 +16,8 @@
  */
 package org.apache.commons.lang3.arch;
 
+import org.apache.commons.lang3.ObjectUtils;
+
 /**
  * Represents a microprocessor and defines some properties like architecture and type.
  *
@@ -64,6 +66,7 @@ public class Processor {
          * Gets the label suitable for display.
          *
          * @return The label.
+         * @since 3.10
          */
         public String getLabel() {
             return label;
@@ -77,10 +80,15 @@ public class Processor {
      * </p>
      * <ul>
      * <li>AArch64</li>
+     * <li>ARM (32-bit)</li>
+     * <li>LoongArch</li>
+     * <li>MIPS</li>
+     * <li>S390</li>
+     * <li>SPARC</li>
      * <li>x86</li>
-     * <li>ia64</li>
+     * <li>IA-64</li>
      * <li>PPC</li>
-     * <li>RISCV</li>
+     * <li>RISC-V</li>
      * <li>Unknown</li>
      * </ul>
      */
@@ -118,7 +126,42 @@ public class Processor {
         /**
          * Unknown architecture.
          */
-        UNKNOWN("Unknown");
+        UNKNOWN("Unknown"),
+
+        /**
+         * 32-bit ARM architecture.
+         *
+         * @since 3.23.0
+         */
+        ARM("ARM"),
+
+        /**
+         * LoongArch architecture.
+         *
+         * @since 3.23.0
+         */
+        LOONGARCH("LoongArch"),
+
+        /**
+         * MIPS architecture.
+         *
+         * @since 3.23.0
+         */
+        MIPS("MIPS"),
+
+        /**
+         * IBM S/390 architecture.
+         *
+         * @since 3.23.0
+         */
+        S390("S390"),
+
+        /**
+         * SPARC architecture.
+         *
+         * @since 3.23.0
+         */
+        SPARC("SPARC");
 
         /**
          * A label suitable for display.
@@ -145,61 +188,56 @@ public class Processor {
     private final Type type;
 
     /**
-     * Constructs a {@link Processor} object with the given
-     * parameters.
+     * Constructs a processor with the given architecture and type.
      *
-     * @param arch The processor architecture.
-     * @param type The processor type.
+     * @param arch The processor architecture, or {@code null} for {@link Arch#UNKNOWN}.
+     * @param type The processor type, or {@code null} for {@link Type#UNKNOWN}.
      */
     public Processor(final Arch arch, final Type type) {
-        this.arch = arch;
-        this.type = type;
+        this.arch = ObjectUtils.getIfNull(arch, Arch.UNKNOWN);
+        this.type = ObjectUtils.getIfNull(type, Type.UNKNOWN);
     }
 
     /**
-     * Gets the processor architecture as an {@link Arch} enum.
-     * The processor architecture defines, if the processor has
-     * a 32 or 64 bit architecture.
+     * Gets the processor architecture.
      *
-     * @return A {@link Arch} enum.
+     * @return The processor architecture, never {@code null}.
      */
     public Arch getArch() {
         return arch;
     }
 
     /**
-     * Gets the processor type as {@link Type} enum.
-     * The processor type defines, if the processor is for example
-     * an x86 or PPA.
+     * Gets the processor type.
      *
-     * @return A {@link Type} enum.
+     * @return The processor type, never {@code null}.
      */
     public Type getType() {
         return type;
     }
 
     /**
-     * Tests if {@link Processor} is 32 bit.
+     * Tests whether this is a 32-bit processor.
      *
-     * @return {@code true}, if {@link Processor} is {@link Arch#BIT_32}, else {@code false}.
+     * @return {@code true} if the processor architecture is {@link Arch#BIT_32}.
      */
     public boolean is32Bit() {
         return Arch.BIT_32 == arch;
     }
 
     /**
-     * Tests if {@link Processor} is 64 bit.
+     * Tests whether this is a 64-bit processor.
      *
-     * @return {@code true}, if {@link Processor} is {@link Arch#BIT_64}, else {@code false}.
+     * @return {@code true} if the processor architecture is {@link Arch#BIT_64}.
      */
     public boolean is64Bit() {
         return Arch.BIT_64 == arch;
     }
 
     /**
-     * Tests if {@link Processor} is type of Aarch64.
+     * Tests whether this is an AArch64 processor.
      *
-     * @return {@code true}, if {@link Processor} is {@link Type#AARCH_64}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#AARCH_64}.
      * @since 3.13.0
      */
     public boolean isAarch64() {
@@ -207,27 +245,57 @@ public class Processor {
     }
 
     /**
-     * Tests if {@link Processor} is type of Intel Itanium.
+     * Tests whether this is a 32-bit ARM processor.
      *
-     * @return {@code true}. if {@link Processor} is {@link Type#IA_64}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#ARM}.
+     * @since 3.23.0
+     */
+    public boolean isArm() {
+        return Type.ARM == type;
+    }
+
+    /**
+     * Tests whether this is an Intel Itanium processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#IA_64}.
      */
     public boolean isIA64() {
         return Type.IA_64 == type;
     }
 
     /**
-     * Tests if {@link Processor} is type of Power PC.
+     * Tests whether this is a LoongArch processor.
      *
-     * @return {@code true}. if {@link Processor} is {@link Type#PPC}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#LOONGARCH}.
+     * @since 3.23.0
+     */
+    public boolean isLoongArch() {
+        return Type.LOONGARCH == type;
+    }
+
+    /**
+     * Tests whether this is a MIPS processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#MIPS}.
+     * @since 3.23.0
+     */
+    public boolean isMips() {
+        return Type.MIPS == type;
+    }
+
+    /**
+     * Tests whether this is a PowerPC processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#PPC}.
      */
     public boolean isPPC() {
         return Type.PPC == type;
     }
 
     /**
-     * Tests if {@link Processor} is type of RISC-V.
+     * Tests whether this is a RISC-V processor.
      *
-     * @return {@code true}. if {@link Processor} is {@link Type#RISC_V}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#RISC_V}.
      * @since 3.14.0
      */
     public boolean isRISCV() {
@@ -235,9 +303,29 @@ public class Processor {
     }
 
     /**
-     * Tests if {@link Processor} is type of x86.
+     * Tests whether this is an IBM S/390 processor.
      *
-     * @return {@code true}, if {@link Processor} is {@link Type#X86}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#S390}.
+     * @since 3.23.0
+     */
+    public boolean isS390() {
+        return Type.S390 == type;
+    }
+
+    /**
+     * Tests whether this is a SPARC processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#SPARC}.
+     * @since 3.23.0
+     */
+    public boolean isSparc() {
+        return Type.SPARC == type;
+    }
+
+    /**
+     * Tests whether this is an x86 processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#X86}.
      */
     public boolean isX86() {
         return Type.X86 == type;
@@ -245,9 +333,7 @@ public class Processor {
 
     @Override
     public String toString() {
-        final StringBuilder builder = new StringBuilder();
-        builder.append(type.getLabel()).append(' ').append(arch.getLabel());
-        return builder.toString();
+        return type.getLabel() + " " + arch.getLabel();
     }
 
 }

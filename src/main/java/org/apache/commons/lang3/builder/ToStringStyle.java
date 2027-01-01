@@ -23,6 +23,7 @@ import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Array;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -31,6 +32,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 
+import org.apache.commons.lang3.CharUtils;
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringEscapeUtils;
@@ -74,6 +76,25 @@ import org.apache.commons.lang3.Strings;
  */
 @SuppressWarnings("deprecation") // StringEscapeUtils
 public abstract class ToStringStyle implements Serializable {
+
+    /**
+     * Formats an array using a type-specific detail or summary method on the supplied style.
+     *
+     * @param <T> the array type.
+     */
+    @FunctionalInterface
+    private interface ArrayAppender<T> {
+
+        /**
+         * Appends the array to the buffer.
+         *
+         * @param style the style to use.
+         * @param buffer the buffer to populate.
+         * @param fieldName the field name.
+         * @param array the non-null array.
+         */
+        void append(ToStringStyle style, StringBuffer buffer, String fieldName, T array);
+    }
 
     /**
      * Default {@link ToStringStyle}.
@@ -150,63 +171,8 @@ public abstract class ToStringStyle implements Serializable {
         }
 
         @Override
-        public void append(final StringBuffer buffer, final String fieldName, final boolean[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final byte[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final char[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final double[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final float[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final int[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final long[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final Object value, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, value, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final Object[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final short[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
+        protected void appendCyclicObject(final StringBuffer buffer, final String fieldName, final Object value) {
+            appendValueAsString(buffer, ObjectUtils.identityToString(value));
         }
 
         @Override
@@ -216,44 +182,53 @@ public abstract class ToStringStyle implements Serializable {
 
         @Override
         protected void appendDetail(final StringBuffer buffer, final String fieldName, final Collection<?> coll) {
-            if (coll != null && !coll.isEmpty()) {
-                buffer.append(getArrayStart());
-                int i = 0;
-                for (final Object item : coll) {
-                    appendDetail(buffer, fieldName, i++, item);
-                }
-                buffer.append(getArrayEnd());
+            if (coll == null) {
+                appendNullText(buffer, fieldName);
                 return;
             }
-            buffer.append(coll);
+            buffer.append(getArrayStart());
+            int i = 0;
+            for (final Object item : coll) {
+                appendDetail(buffer, fieldName, i++, item);
+            }
+            buffer.append(getArrayEnd());
+        }
+
+        @Override
+        protected void appendDetail(final StringBuffer buffer, final String fieldName, final double value) {
+            if (!appendNonFinite(buffer, value)) {
+                super.appendDetail(buffer, fieldName, value);
+            }
+        }
+
+        @Override
+        protected void appendDetail(final StringBuffer buffer, final String fieldName, final float value) {
+            if (!appendNonFinite(buffer, value)) {
+                super.appendDetail(buffer, fieldName, value);
+            }
         }
 
         @Override
         protected void appendDetail(final StringBuffer buffer, final String fieldName, final Map<?, ?> map) {
-            if (map != null && !map.isEmpty()) {
-                buffer.append(getContentStart());
-                boolean firstItem = true;
-                for (final Entry<?, ?> entry : map.entrySet()) {
-                    final String keyStr = Objects.toString(entry.getKey(), null);
-                    if (keyStr != null) {
-                        if (firstItem) {
-                            firstItem = false;
-                        } else {
-                            appendFieldEnd(buffer, keyStr);
-                        }
-                        appendFieldStart(buffer, keyStr);
-                        final Object value = entry.getValue();
-                        if (value == null) {
-                            appendNullText(buffer, keyStr);
-                        } else {
-                            appendInternal(buffer, keyStr, value, true);
-                        }
-                    }
-                }
-                buffer.append(getContentEnd());
+            if (map == null) {
+                appendNullText(buffer, fieldName);
                 return;
             }
-            buffer.append(map);
+            appendContentStart(buffer);
+            // A map entry can inspect the buffer. Read its key before the separator and its value after the field name.
+            boolean first = true;
+            for (final Entry<?, ?> entry : map.entrySet()) {
+                final String key = Objects.toString(entry.getKey(), null);
+                if (key != null) {
+                    if (!first) {
+                        appendFieldSeparator(buffer);
+                    }
+                    first = false;
+                    appendFieldStart(buffer, key);
+                    super.appendFieldValue(buffer, key, entry.getValue(), Boolean.TRUE);
+                }
+            }
+            appendContentEnd(buffer);
         }
 
         @Override
@@ -266,22 +241,63 @@ public abstract class ToStringStyle implements Serializable {
                 appendValueAsString(buffer, value.toString());
                 return;
             }
+            if ((value instanceof Double || value instanceof Float) && appendNonFinite(buffer, ((Number) value).doubleValue())) {
+                return;
+            }
             if (value instanceof Number || value instanceof Boolean) {
                 buffer.append(value);
                 return;
             }
             final String valueAsString = value.toString();
             if (isJsonObject(valueAsString) || isJsonArray(valueAsString)) {
-                buffer.append(value);
+                buffer.append(valueAsString);
                 return;
             }
-            appendDetail(buffer, fieldName, valueAsString);
+            appendValueAsString(buffer, valueAsString);
         }
 
         @Override
         protected void appendFieldStart(final StringBuffer buffer, final String fieldName) {
-            checkFieldName(fieldName);
-            super.appendFieldStart(buffer, FIELD_NAME_QUOTE + StringEscapeUtils.escapeJson(fieldName) + FIELD_NAME_QUOTE);
+            appendFieldStart(buffer, fieldName, Boolean.TRUE);
+        }
+
+        @Override
+        void appendFieldStart(final StringBuffer buffer, final String fieldName, final Boolean fullDetail) {
+            if (fieldName == null) {
+                throw new UnsupportedOperationException("Field names are mandatory when using JsonToStringStyle");
+            }
+            if (!isFullDetail(fullDetail)) {
+                throw new UnsupportedOperationException("FullDetail must be true when using JsonToStringStyle");
+            }
+            super.appendFieldStart(buffer, FIELD_NAME_QUOTE + escapeJson(fieldName) + FIELD_NAME_QUOTE);
+        }
+
+        /**
+         * Quotes non-finite values, which have the same text for {@code float} and {@code double}.
+         *
+         * @param buffer the buffer to populate.
+         * @param value the floating-point value to check.
+         * @return whether the value was written as a JSON string.
+         */
+        private boolean appendNonFinite(final StringBuffer buffer, final double value) {
+            if (Double.isFinite(value)) {
+                return false;
+            }
+            appendValueAsString(buffer, Double.toString(value));
+            return true;
+        }
+
+        @Override
+        boolean appendRootArray(final StringBuffer buffer, final Object array) {
+            final String opening = getContentStart();
+            if (!Strings.CS.endsWith(buffer, opening)) {
+                return super.appendRootArray(buffer, array);
+            }
+            final int start = buffer.length();
+            appendReflectedArray(buffer, array);
+            // Keep the opening brace until the array succeeds so a builder override can recover from a failed append.
+            buffer.delete(start - opening.length(), start);
+            return true;
         }
 
         /**
@@ -291,24 +307,11 @@ public abstract class ToStringStyle implements Serializable {
          * @param value  The value to append.
          */
         private void appendValueAsString(final StringBuffer buffer, final String value) {
-            buffer.append('"').append(StringEscapeUtils.escapeJson(value)).append('"');
+            buffer.append('"').append(escapeJson(value)).append('"');
         }
 
-        private void checkAppendInput(final String fieldName, final Boolean fullDetail) {
-            checkFieldName(fieldName);
-            checkIsFullDetail(fullDetail);
-        }
-
-        private void checkFieldName(final String fieldName) {
-            if (fieldName == null) {
-                throw new UnsupportedOperationException("Field names are mandatory when using JsonToStringStyle");
-            }
-        }
-
-        private void checkIsFullDetail(final Boolean fullDetail) {
-            if (!isFullDetail(fullDetail)) {
-                throw new UnsupportedOperationException("FullDetail must be true when using JsonToStringStyle");
-            }
+        private String escapeJson(final String input) {
+            return StringEscapeUtils.ESCAPE_JSON.translate(input);
         }
 
         private boolean isJsonArray(final String valueAsString) {
@@ -322,7 +325,7 @@ public abstract class ToStringStyle implements Serializable {
         /**
          * Ensure Singleton after serialization.
          *
-         * @return The singleton
+         * @return The singleton.
          */
         private Object readResolve() {
             return JSON_STYLE;
@@ -499,6 +502,289 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * One output's share of a root. A style can register the root more than once or omit registration altogether.
+     */
+    private static final class Output extends WeakReference<Object> {
+        private final boolean builder;
+        private RootRegistration registration;
+
+        /**
+         * Associates the output with its root without keeping the object alive.
+         *
+         * @param root the object being formatted.
+         * @param builder whether a builder will close the output independently of the style.
+         */
+        private Output(final Object root, final boolean builder) {
+            super(root);
+            this.builder = builder;
+        }
+
+        /**
+         * Releases this output's share of the root registration.
+         *
+         * @param root the object being formatted.
+         */
+        private void release(final Object root) {
+            releaseRoot(root, registration);
+            registration = null;
+        }
+    }
+
+    /**
+     * Tracks outputs sharing one registration of a root. A later registration of the same object has its own identity.
+     */
+    static final class RootRegistration extends WeakReference<Object> {
+
+        private StringBuffer completing;
+        private int count;
+
+        /**
+         * Preserves an existing registration, for example from an enclosing style formatting a field.
+         *
+         * @param root the object being formatted.
+         * @param registered whether the root is already registered.
+         */
+        private RootRegistration(final Object root, final boolean registered) {
+            super(root);
+            count = registered ? 1 : 0;
+        }
+
+        /**
+         * Sets the buffer whose style can end this registration.
+         *
+         * @param buffer the buffer being completed, or {@code null} when completion ends.
+         * @return the enclosing buffer, if any.
+         */
+        StringBuffer setCompletingBuffer(final StringBuffer buffer) {
+            final StringBuffer previous = completing;
+            completing = buffer;
+            return previous;
+        }
+    }
+
+    /**
+     * Tracks root registrations without retaining objects removed through the public registry.
+     */
+    private static final class RootRegistry {
+
+        private ReferenceQueue<Object> collected;
+        private Map<StringBuffer, Output> outputs;
+        private Map<VisitedReference, RootRegistration> registrations;
+        private RootRegistration single;
+
+        /**
+         * The registration of the output being started, or {@code null} for a null root or an output tracked by buffer.
+         */
+        private RootRegistration starting;
+
+        /**
+         * The buffer being started, including when a style delegates to another style.
+         */
+        private StringBuffer startingBuffer;
+
+        /**
+         * The builder's style until it enters {@link ToStringStyle#appendStart(StringBuffer, Object)}.
+         */
+        private ToStringStyle startingStyle;
+
+        /**
+         * Gets a registration by object identity, including one whose style has not yet registered the root.
+         *
+         * @param root the object being formatted.
+         * @return the registration, or {@code null}.
+         */
+        private RootRegistration get(final Object root) {
+            if (registrations == null) {
+                return single != null && single.get() == root ? single : null;
+            }
+            return registrations.get(new VisitedReference(root, null));
+        }
+
+        /**
+         * Finds the output tracking this root on the given buffer.
+         *
+         * @param buffer the output buffer.
+         * @param root the object being formatted.
+         * @return the matching output, or {@code null}.
+         */
+        private Output getOutput(final StringBuffer buffer, final Object root) {
+            final Output output = outputs == null ? null : outputs.get(buffer);
+            return output != null && output.get() == root ? output : null;
+        }
+
+        /**
+         * Tests whether a callback is writing the opening elements of the current output.
+         *
+         * @param buffer the output buffer.
+         * @param root the object being formatted.
+         * @return whether this buffer and root belong to the current start.
+         */
+        private boolean isStarting(final StringBuffer buffer, final Object root) {
+            return startingBuffer == buffer && (starting != null ? starting.get() == root : getOutput(buffer, root) != null);
+        }
+
+        /**
+         * Adds a registration and discards entries whose roots have been collected.
+         *
+         * @param root the object being formatted.
+         * @param registration the registration to associate with the object.
+         */
+        private void put(final Object root, final RootRegistration registration) {
+            if (registrations == null) {
+                // Most outputs have one root. Allocate the index only when distinct roots overlap.
+                final Object first = single == null ? null : single.get();
+                if (first == null || first == root) {
+                    single = registration;
+                    return;
+                }
+                collected = new ReferenceQueue<>();
+                registrations = new HashMap<>();
+                registrations.put(new VisitedReference(first, collected), single);
+                single = null;
+            } else {
+                removeCollected(collected, registrations.keySet());
+            }
+            registrations.put(new VisitedReference(root, collected), registration);
+        }
+
+        /**
+         * Joins the registration at most once per buffer.
+         *
+         * @param buffer the output buffer.
+         * @param root the object being formatted.
+         */
+        private void registerOutput(final StringBuffer buffer, final Object root) {
+            final Output output = getOutput(buffer, root);
+            if (output != null) {
+                if (output.registration == null || !isRegistered(root)) {
+                    output.registration = registerRoot(root);
+                }
+            } else if (starting != null && starting.get() == root && get(root) == null) {
+                // A nested output ended the old registration. Its owners have no share in this one.
+                starting = registerRoot(root);
+            }
+        }
+
+        /**
+         * Joins an existing registration or starts a new one for this output.
+         *
+         * @param root the object being formatted.
+         * @return the output's registration.
+         */
+        private RootRegistration registerRoot(final Object root) {
+            final boolean registered = isRegistered(root);
+            // A caller may have removed the previous registration through getRegistry().
+            RootRegistration registration = registered ? get(root) : null;
+            if (registration == null) {
+                registration = new RootRegistration(root, registered);
+                put(root, registration);
+            }
+            registration.count++;
+            return registration;
+        }
+
+        /**
+         * Starts tracking an output.
+         *
+         * <p>
+         * Outputs tracked by buffer join the registration when the style writes the root to that buffer.
+         * </p>
+         *
+         * @param buffer the output buffer.
+         * @param root the object being formatted.
+         * @param builder whether a builder will close this output.
+         * @param part whether the builder formats one part of a larger output.
+         * @return the registration, or {@code null} for a null root or an output tracked by buffer.
+         */
+        private RootRegistration registerRoot(final StringBuffer buffer, final Object root, final boolean builder, final boolean part) {
+            if (root == null) {
+                return null;
+            }
+            if (!part && !sharesRoot(buffer, root)) {
+                return registerRoot(root);
+            }
+            if (outputs == null) {
+                // A diff normally needs just two buffers.
+                outputs = new WeakHashMap<>(4);
+            }
+            outputs.put(buffer, new Output(root, builder));
+            return null;
+        }
+
+        /**
+         * Releases this buffer's share. A style can write after calling {@code super.appendEnd()}, so a builder closes its buffer separately.
+         *
+         * @param buffer the output buffer.
+         * @param root the object being formatted.
+         * @param close whether the builder is closing the buffer.
+         * @return whether the buffer belongs to a tracked output.
+         */
+        private boolean releaseOutput(final StringBuffer buffer, final Object root, final boolean close) {
+            final Output output = getOutput(buffer, root);
+            if (output == null) {
+                return false;
+            }
+            if (close || !output.builder) {
+                outputs.remove(buffer);
+                if (outputs.isEmpty()) {
+                    outputs = null;
+                }
+            }
+            removeIfEmpty();
+            output.release(root);
+            return true;
+        }
+
+        /**
+         * Removes a root and releases the thread's registry when empty.
+         *
+         * @param root the object to remove.
+         * @return the removed registration, or {@code null}.
+         */
+        private RootRegistration remove(final Object root) {
+            final RootRegistration registration;
+            if (registrations == null) {
+                registration = get(root);
+                if (registration != null) {
+                    single = null;
+                }
+            } else {
+                registration = registrations.remove(new VisitedReference(root, null));
+            }
+            removeIfEmpty();
+            return registration;
+        }
+
+        /**
+         * Releases the thread's state when all roots and output buffers have been released.
+         */
+        private void removeIfEmpty() {
+            if (startingBuffer == null && starting == null && outputs == null && single == null && (registrations == null || registrations.isEmpty())) {
+                ROOTS.remove();
+            }
+        }
+
+        /**
+         * Tests whether a new output shares its root with a builder that is tracking the root by buffer.
+         *
+         * @param buffer the new output buffer.
+         * @param root the object being formatted.
+         * @return whether the new output needs its own share of the registration.
+         */
+        private boolean sharesRoot(final StringBuffer buffer, final Object root) {
+            if (outputs == null || outputs.containsKey(buffer)) {
+                return false;
+            }
+            for (final Output output : outputs.values()) {
+                if (output.builder && output.get() == root) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /**
      * Visited objects belonging to one output buffer.
      *
      * <p>
@@ -511,19 +797,25 @@ public abstract class ToStringStyle implements Serializable {
 
         private Set<VisitedReference> visited;
 
-        private void add(final Object value) {
+        /**
+         * Marks an object as visited for this traversal.
+         *
+         * @param value the non-null object to mark.
+         * @return {@code true} if this is the first visit to the object.
+         */
+        boolean add(final Object value) {
             if (visited == null) {
                 collected = new ReferenceQueue<>();
                 visited = new HashSet<>();
             } else {
-                removeCollected();
+                removeCollected(collected, visited);
             }
-            visited.add(new VisitedReference(value, collected));
+            return visited.add(new VisitedReference(value, collected));
         }
 
         private void addAll(final Traversal other) {
             if (other.visited != null) {
-                other.removeCollected();
+                removeCollected(other.collected, other.visited);
                 for (final VisitedReference reference : other.visited) {
                     final Object value = reference.get();
                     if (value != null) {
@@ -533,29 +825,46 @@ public abstract class ToStringStyle implements Serializable {
             }
         }
 
-        private void clear() {
-            visited = null;
-            collected = null;
-        }
-
-        private boolean contains(final Object value) {
+        /**
+         * Tests whether an object has been visited without marking it.
+         *
+         * @param value the non-null object to look up.
+         * @return {@code true} if the object was already visited in this traversal.
+         */
+        boolean contains(final Object value) {
             if (visited == null) {
                 return false;
             }
-            removeCollected();
+            removeCollected(collected, visited);
             return visited.contains(new VisitedReference(value, null));
+        }
+
+        /**
+         * Saves earlier visits when starting a nested output.
+         *
+         * @return a copy of the traversal, or {@code null} if there are no visits to restore.
+         */
+        private Traversal copyIfVisited() {
+            if (visited == null) {
+                return null;
+            }
+            final Traversal copy = new Traversal();
+            copy.addAll(this);
+            return copy;
         }
 
         Set<VisitedReference> getVisited() {
             return visited;
         }
 
-
-        private void removeCollected() {
-            Reference<?> reference;
-            while ((reference = collected.poll()) != null) {
-                visited.remove(reference);
-            }
+        /**
+         * Restores the saved visits and their matching reference queue.
+         *
+         * @param previous the saved traversal, or {@code null} to clear all visits.
+         */
+        private void restore(final Traversal previous) {
+            visited = previous == null ? null : previous.visited;
+            collected = previous == null ? null : previous.collected;
         }
     }
 
@@ -666,6 +975,28 @@ public abstract class ToStringStyle implements Serializable {
      * Values implementing {@link CharSequence}, including {@link String}, {@link StringBuilder}, and {@link StringBuffer}, are quoted and escaped as JSON
      * strings, even when their text resembles a JSON object or array.
      * </p>
+     *
+     * <p>
+     * For primitive and boxed {@code float} and {@code double} values, this style writes finite values as JSON numbers and non-finite values as the
+     * JSON strings {@code "NaN"}, {@code "Infinity"}, and {@code "-Infinity"}.
+     * </p>
+     *
+     * <p>
+     * When {@link ReflectionToStringBuilder} formats an array as the root value, this style writes a JSON array. Named array fields remain properties
+     * of the enclosing JSON object.
+     * </p>
+     *
+     * <p>
+     * When this style detects a cyclic reference, it writes the object's {@linkplain ObjectUtils#identityToString(Object) identity} as a JSON string.
+     * </p>
+     *
+     * <p>
+     * Non-ASCII characters in field names and string values may be represented using Unicode escapes. For example,
+     * <code>{"a":"&#92;u6D4B&#92;u8BD5"}</code> and <code>{"a":"\u6D4B\u8BD5"}</code> represent the same value. This style produces JSON text;
+     * a JSON parser decodes the escape sequences to recover the original characters. Quotes, backslashes, and control characters are also escaped
+     * as required by JSON.
+     * </p>
+     *
      * <p>
      * <strong>Note:</strong> Since field names are mandatory in JSON, this ToStringStyle will throw an {@link UnsupportedOperationException} if no field name
      * is passed in while appending. Furthermore This ToStringStyle will only generate valid JSON if referenced objects also produce JSON when calling
@@ -678,8 +1009,13 @@ public abstract class ToStringStyle implements Serializable {
     public static final ToStringStyle JSON_STYLE = new JsonToStringStyle();
 
     /**
+     * Tracks arrays whose elements are being formatted. The registry also contains builder roots, which may still need their first rendering.
+     */
+    private static final CycleGuard.ForObjects ARRAY_GUARD = CycleGuard.ofObjects();
+
+    /**
      * A registry of objects used by {@code reflectionToString} methods to detect cyclical object references and avoid infinite loops.
-     * Identity-based comparison is required so that cyclic objects (e.g. an ArrayList whose hashCode() would recurse) can be
+     * Identity-based comparison is required so that cyclic objects (for example, an ArrayList whose hashCode() would recurse) can be
      * registered and looked up without triggering infinite recursion through equals/hashCode.
      */
     private static final ThreadLocal<IdentityHashMap<Object, Object>> REGISTRY = ThreadLocal.withInitial(IdentityHashMap::new);
@@ -690,6 +1026,11 @@ public abstract class ToStringStyle implements Serializable {
      *
      * See LANG-792
      */
+
+    /**
+     * Tracks builder registrations separately from the public cycle registry.
+     */
+    private static final ThreadLocal<RootRegistry> ROOTS = new ThreadLocal<>();
 
     /**
      * Traversals opened by direct style calls and retained until {@link #appendEnd(StringBuffer, Object)}.
@@ -717,9 +1058,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param buffer the completed output buffer.
      * @param traversal its traversal state.
      */
-    private static void clearTraversal(final StringBuffer buffer, final Traversal traversal) {
+    static void clearTraversal(final StringBuffer buffer, final Traversal traversal) {
         if (traversal != TRAVERSAL_ACTIVE.get()) {
-            traversal.clear();
+            traversal.restore(null);
             final Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
             if (direct != null) {
                 direct.remove(buffer);
@@ -731,7 +1072,20 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
-     * Ends a direct recursive-style traversal.
+     * Releases the output even when formatting failed before the style could finish.
+     *
+     * @param buffer the output buffer.
+     * @param root the object being formatted.
+     */
+    static void closeOutput(final StringBuffer buffer, final Object root) {
+        final RootRegistry roots = ROOTS.get();
+        if (roots != null) {
+            roots.releaseOutput(buffer, root, true);
+        }
+    }
+
+    /**
+     * Ends the active traversal if the caller started it.
      *
      * @param owner whether the caller started the traversal.
      */
@@ -750,9 +1104,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param clear whether the builder completed or an append failed.
      */
     static void endTraversal(final StringBuffer buffer, final Traversal traversal, final boolean owner, final boolean clear) {
-        if (owner) {
-            TRAVERSAL_ACTIVE.remove();
-        }
+        endStyleTraversal(owner);
         if (clear) {
             clearTraversal(buffer, traversal);
         }
@@ -784,12 +1136,41 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Gets the end of an identity hash code written by {@link #appendIdentityHashCode(StringBuffer, Object)}.
+     *
+     * @param source the formatted object.
+     * @param start the candidate position of the at sign.
+     * @return the index after the hexadecimal digits, or -1 if there is no identity hash code at this position.
+     */
+    private static int getIdentityHashCodeEnd(final String source, final int start) {
+        if (!source.startsWith("@", start)) {
+            return -1;
+        }
+        int end = start + 1;
+        while (end < source.length() && CharUtils.isHex(source.charAt(end))) {
+            end++;
+        }
+        return end == start + 1 ? -1 : end;
+    }
+
+    /**
      * Gets the registry of objects being traversed by the {@code reflectionToString} methods in the current thread.
      *
      * @return Set the registry of objects being traversed.
      */
     public static Map<Object, Object> getRegistry() {
         return REGISTRY.get();
+    }
+
+    /**
+     * Gets the current registration of the root.
+     *
+     * @param root the object being formatted.
+     * @return the current registration or {@code null}.
+     */
+    static RootRegistration getRootRegistration(final Object root) {
+        final RootRegistry roots = ROOTS.get();
+        return roots == null || root == null || !isRegistered(root) ? null : roots.get(root);
     }
 
     /**
@@ -816,6 +1197,28 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Tests whether a direct style call is retaining the traversal on this buffer.
+     *
+     * @param buffer the output buffer.
+     * @param traversal the traversal to check.
+     * @return whether the direct output is still open.
+     */
+    static boolean isDirectTraversal(final StringBuffer buffer, final Traversal traversal) {
+        final Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
+        return direct != null && direct.get(buffer) == traversal;
+    }
+
+    /**
+     * Tests whether the value's type is excluded from cycle detection.
+     *
+     * @param value the value to test.
+     * @return {@code true} for a {@link Number}, {@link Boolean}, or {@link Character}.
+     */
+    static boolean isExcludedFromCycleDetection(final Object value) {
+        return value instanceof Number || value instanceof Boolean || value instanceof Character;
+    }
+
+    /**
      * Tests whether the registry contains the given object. Used by the reflection methods to avoid infinite loops.
      *
      * @param value The object to lookup in the registry.
@@ -823,36 +1226,6 @@ public abstract class ToStringStyle implements Serializable {
      */
     static boolean isRegistered(final Object value) {
         return getRegistry().containsKey(value);
-    }
-
-    /**
-     * Tests whether the given object has already been rendered in detail during the active traversal.
-     *
-     * <p>
-     * Recursive styles use this to avoid exponential re-traversal of shared (acyclic) references.
-     * </p>
-     *
-     * @param value The object to look up in the visited set.
-     * @return {@code true} if the object was already visited in this traversal.
-     */
-    static boolean isVisited(final Object value) {
-        final Traversal traversal = TRAVERSAL_ACTIVE.get();
-        return traversal != null && traversal.contains(value);
-    }
-
-    /**
-     * Marks the given object as rendered in detail for the active traversal.
-     *
-     * <p>
-     * Builders retain these marks between appends and release them on completion, independently of {@link #REGISTRY}.
-     * </p>
-     *
-     * @param value The object to mark as visited.
-     */
-    static void markVisited(final Object value) {
-        if (value != null) {
-            TRAVERSAL_ACTIVE.get().add(value);
-        }
     }
 
     /**
@@ -864,6 +1237,134 @@ public abstract class ToStringStyle implements Serializable {
         if (value != null) {
             getRegistry().put(value, null);
         }
+    }
+
+    /**
+     * Registers a style's root, including when a custom style defers the class name or identity hash code until after {@link #appendStart}.
+     *
+     * @param buffer the output buffer.
+     * @param object the object being formatted.
+     */
+    private static void register(final StringBuffer buffer, final Object object) {
+        final RootRegistry roots = ROOTS.get();
+        if (roots != null) {
+            roots.registerOutput(buffer, object);
+        }
+        register(object);
+    }
+
+    /**
+     * Releases an unfinished output whether its registration is tracked by buffer or by root.
+     *
+     * @param buffer the output buffer.
+     * @param root the object being formatted.
+     * @param registration the output's registration, or {@code null} for a null root or an output tracked by buffer.
+     */
+    static void releaseOutput(final StringBuffer buffer, final Object root, final RootRegistration registration) {
+        if (registration == null) {
+            closeOutput(buffer, root);
+        } else {
+            releaseRoot(root, registration);
+        }
+    }
+
+    /**
+     * Releases this output's share of the registration, preserving the work of callbacks on the same root.
+     *
+     * @param root the object being formatted.
+     * @param registration the output's registration.
+     */
+    static void releaseRoot(final Object root, final RootRegistration registration) {
+        final RootRegistry roots = ROOTS.get();
+        if (registration != null && roots != null && registration == roots.get(root) && --registration.count == 0) {
+            unregister(root);
+        }
+    }
+
+    /**
+     * Removes collected weak identity keys from a traversal or root registry.
+     *
+     * @param collected the reference queue to drain.
+     * @param keys the keys associated with that queue.
+     */
+    private static void removeCollected(final ReferenceQueue<Object> collected, final Set<VisitedReference> keys) {
+        Reference<?> reference;
+        while ((reference = collected.poll()) != null) {
+            keys.remove(reference);
+        }
+    }
+
+    /**
+     * Restores a registration removed by this builder's style before it threw.
+     *
+     * @param root the object being formatted.
+     * @param registration the registration at the start of completion.
+     */
+    static void restoreRoot(final Object root, final RootRegistration registration) {
+        if (registration != null && registration.completing == null && !isRegistered(root)) {
+            roots().put(root, registration);
+            register(root);
+        }
+    }
+
+    /**
+     * Retains a direct style's traversal between calls on the same buffer.
+     *
+     * @param buffer the output buffer.
+     * @param traversal the traversal to retain.
+     */
+    static void retainTraversal(final StringBuffer buffer, final Traversal traversal) {
+        Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
+        if (direct == null) {
+            direct = new WeakHashMap<>();
+            DIRECT_TRAVERSALS.set(direct);
+        }
+        direct.put(buffer, traversal);
+    }
+
+    /**
+     * Gets or creates the current thread's root registry.
+     *
+     * @return the root registry.
+     */
+    private static RootRegistry roots() {
+        RootRegistry roots = ROOTS.get();
+        if (roots == null) {
+            roots = new RootRegistry();
+            ROOTS.set(roots);
+        }
+        return roots;
+    }
+
+    /**
+     * Saves visits before construction invokes the style and configuration setters.
+     *
+     * <p>
+     * A nested builder shares the active traversal, but the supplied buffer may already have a traversal of its own.
+     * A failed append or completion in a setter can clear the buffer's visits and remove its direct style association.
+     * </p>
+     *
+     * @param buffer the supplied buffer, or {@code null} for a new buffer.
+     * @return an action to restore the borrowed state on failure, or {@code null} for a new traversal.
+     */
+    static Runnable saveTraversal(final StringBuffer buffer) {
+        final Traversal active = getActiveTraversal();
+        final Traversal existing = buffer == null ? null : findTraversal(buffer);
+        if (active == null && existing == null) {
+            return null;
+        }
+        final Traversal previous = active == null ? null : active.copyIfVisited();
+        final Traversal separate = existing == active ? null : existing;
+        final Traversal saved = separate == null ? null : separate.copyIfVisited();
+        final boolean retained = separate != null && isDirectTraversal(buffer, separate);
+        return () -> {
+            if (active != null) {
+                active.restore(previous);
+            }
+            if (separate != null && (!retained || isDirectTraversal(buffer, separate))) {
+                separate.restore(saved);
+            }
+        };
     }
 
     /**
@@ -902,15 +1403,34 @@ public abstract class ToStringStyle implements Serializable {
      * </p>
      *
      * @param value The object to unregister.
+     * @return the removed builder registration, or {@code null}.
      */
-    static void unregister(final Object value) {
-        if (value != null) {
-            final Map<Object, Object> m = getRegistry();
-            m.remove(value);
-            if (m.isEmpty()) {
-                REGISTRY.remove();
-            }
+    static RootRegistration unregister(final Object value) {
+        return unregister(null, value);
+    }
+
+    /**
+     * Ends the registration for an output buffer, preserving any other output sharing a direct style call's root.
+     *
+     * @param buffer the completing output buffer, or {@code null} to remove the entire registration.
+     * @param value the object to unregister.
+     * @return the removed builder registration, or {@code null}.
+     */
+    private static RootRegistration unregister(final StringBuffer buffer, final Object value) {
+        if (value == null) {
+            return null;
         }
+        final RootRegistry roots = ROOTS.get();
+        if (buffer != null && roots != null && roots.releaseOutput(buffer, value, false)) {
+            return null;
+        }
+        final RootRegistration registration = roots == null ? null : roots.remove(value);
+        final Map<Object, Object> registry = getRegistry();
+        registry.remove(value);
+        if (registry.isEmpty()) {
+            REGISTRY.remove();
+        }
+        return registration;
     }
 
     /**
@@ -1041,15 +1561,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final boolean[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1074,15 +1586,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final byte[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1107,15 +1611,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final char[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1140,15 +1636,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final double[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1173,15 +1661,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final float[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1206,15 +1686,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final int[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1239,15 +1711,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final long[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1259,12 +1723,8 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final Object value, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (value == null) {
-            appendNullText(buffer, fieldName);
-        } else {
-            appendInternal(buffer, fieldName, value, isFullDetail(fullDetail));
-        }
+        appendFieldStart(buffer, fieldName, fullDetail);
+        appendFieldValue(buffer, fieldName, value, fullDetail);
         appendFieldEnd(buffer, fieldName);
     }
 
@@ -1277,15 +1737,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final Object[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendArrayDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1310,15 +1762,126 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final short[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
+    }
+
+    /**
+     * Appends an array field using the formatting methods for its declared array type.
+     *
+     * @param <T> the array type.
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append, possibly {@code null}.
+     * @param fullDetail whether to show full detail, or {@code null} to use the style's default.
+     * @param detail the detail method for this array type.
+     * @param summary the summary method for this array type.
+     */
+    private <T> void appendArray(final StringBuffer buffer, final String fieldName, final T array, final Boolean fullDetail,
+            final ArrayAppender<T> detail, final ArrayAppender<T> summary) {
+        appendFieldStart(buffer, fieldName, fullDetail);
         if (array == null) {
             appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
         } else {
-            appendSummary(buffer, fieldName, array);
+            appendArrayValue(buffer, fieldName, array, isFullDetail(fullDetail), detail, summary);
         }
         appendFieldEnd(buffer, fieldName);
+    }
+
+    /**
+     * Appends the delimiter before the next primitive array element or closes the array after the last one.
+     * An empty array needs both delimiters on the first call.
+     *
+     * @param buffer the buffer to populate.
+     * @param index the next element index, starting at zero.
+     * @param length the array length.
+     * @return whether to append the element at this index.
+     */
+    private boolean appendArrayDelimiter(final StringBuffer buffer, final int index, final int length) {
+        if (index == 0) {
+            buffer.append(getArrayStart());
+        }
+        if (index == length) {
+            buffer.append(getArrayEnd());
+            return false;
+        }
+        appendArraySeparator(buffer, index);
+        return true;
+    }
+
+    /**
+     * Appends an explicitly supplied object array using the style's detail method.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     */
+    private void appendArrayDetail(final StringBuffer buffer, final String fieldName, final Object[] array) {
+        appendArrayDetail(buffer, fieldName, array, ToStringStyle::appendDetail);
+    }
+
+    /**
+     * Formats an object array once along the current path, allowing repeated references on separate branches.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     * @param detail the array formatter.
+     */
+    private void appendArrayDetail(final StringBuffer buffer, final String fieldName, final Object[] array, final ArrayAppender<Object[]> detail) {
+        final Object[] path = ARRAY_GUARD.path();
+        final int level = ARRAY_GUARD.enter(path, array);
+        if (level == CycleGuard.CYCLE) {
+            appendCyclicObject(buffer, fieldName, array);
+            return;
+        }
+        try {
+            detail.append(this, buffer, fieldName, array);
+        } finally {
+            ARRAY_GUARD.exit(path, level, array);
+        }
+    }
+
+    /**
+     * Appends each object array element through the style's indexed detail method.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     */
+    private void appendArrayElements(final StringBuffer buffer, final String fieldName, final Object[] array) {
+        buffer.append(getArrayStart());
+        for (int i = 0; i < array.length; i++) {
+            appendDetail(buffer, fieldName, i, array[i]);
+        }
+        buffer.append(getArrayEnd());
+    }
+
+    /**
+     * Appends the array separator before each element after the first.
+     *
+     * @param buffer the buffer to populate.
+     * @param index the zero-based index of the element.
+     */
+    private void appendArraySeparator(final StringBuffer buffer, final int index) {
+        if (index > 0) {
+            buffer.append(getArraySeparator());
+        }
+    }
+
+    /**
+     * Appends a non-null array at the resolved detail level without adding field delimiters.
+     *
+     * @param <T> the array type.
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     * @param fullDetail whether to show full detail.
+     * @param detail the detail method for this array type.
+     * @param summary the summary method for this array type.
+     */
+    private <T> void appendArrayValue(final StringBuffer buffer, final String fieldName, final T array, final boolean fullDetail,
+            final ArrayAppender<T> detail, final ArrayAppender<T> summary) {
+        (fullDetail ? detail : summary).append(this, buffer, fieldName, array);
     }
 
     /**
@@ -1329,7 +1892,7 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected void appendClassName(final StringBuffer buffer, final Object object) {
         if (isUseClassName() && object != null) {
-            register(object);
+            register(buffer, object);
             if (isUseShortClassName()) {
                 buffer.append(getShortClassName(object.getClass()));
             } else {
@@ -1388,14 +1951,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final boolean[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1417,14 +1975,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final byte[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1446,14 +1999,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final char[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1499,14 +2047,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final double[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1528,14 +2071,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final float[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1559,9 +2097,7 @@ public abstract class ToStringStyle implements Serializable {
      * @since 3.11
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final int i, final Object item) {
-        if (i > 0) {
-            buffer.append(getArraySeparator());
-        }
+        appendArraySeparator(buffer, i);
         if (item == null) {
             appendNullText(buffer, fieldName);
         } else {
@@ -1577,14 +2113,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final int[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1606,14 +2137,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final long[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1662,11 +2188,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final Object[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendDetail(buffer, fieldName, i, array[i]);
-        }
-        buffer.append(getArrayEnd());
+        appendObjectArray(buffer, fieldName, array);
     }
 
     /**
@@ -1688,14 +2210,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final short[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1715,7 +2232,11 @@ public abstract class ToStringStyle implements Serializable {
             }
             appendContentEnd(buffer);
         } finally {
-            unregister(object);
+            final RootRegistration registration = unregister(buffer, object);
+            if (registration != null && registration.completing == buffer) {
+                // Only this buffer's builder can restore the registration if an override throws after calling super.appendEnd().
+                registration.completing = null;
+            }
             final Traversal traversal = findTraversal(buffer);
             if (traversal != null) {
                 clearTraversal(buffer, traversal);
@@ -1743,6 +2264,38 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Restores a missing field separator without duplicating the separator already present in the copied text.
+     *
+     * @param buffer the buffer to populate.
+     * @param length the number of characters available for the separator.
+     */
+    private void appendFieldSeparatorIfMissing(final StringBuffer buffer, final int length) {
+        final String separator = getFieldSeparator();
+        if (StringUtils.isNotEmpty(separator) && separator.length() <= length && Strings.CS.endsWith(buffer, separator)) {
+            return;
+        }
+        final int end = buffer.length();
+        // Wrapping may replace the separator's trailing spaces with a line break and indentation.
+        int whitespaceStart = end;
+        while (whitespaceStart > end - length && Character.isWhitespace(buffer.charAt(whitespaceStart - 1))) {
+            whitespaceStart--;
+        }
+        if (whitespaceStart < end && StringUtils.containsAny(buffer.substring(whitespaceStart), '\r', '\n')) {
+            final String prefix = StringUtils.stripEnd(separator, null);
+            final int position = whitespaceStart - prefix.length();
+            if (position >= end - length && prefix.equals(buffer.substring(position, whitespaceStart)) && hasCustomFieldSeparator()) {
+                return;
+            }
+        }
+        // An override may write a different separator. Compare only with the current fields.
+        appendFieldSeparator(buffer);
+        final int written = buffer.length() - end;
+        if (written > 0 && written <= length && buffer.substring(end).equals(buffer.substring(end - written, end))) {
+            buffer.setLength(end);
+        }
+    }
+
+    /**
      * Appends to the {@code toString} the field start.
      *
      * @param buffer    The {@link StringBuffer} to populate.
@@ -1756,6 +2309,33 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Starts an object or array field, allowing styles to validate the detail request before writing to the buffer.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param fullDetail whether to show full detail, or {@code null} to use the style's default.
+     */
+    void appendFieldStart(final StringBuffer buffer, final String fieldName, final Boolean fullDetail) {
+        appendFieldStart(buffer, fieldName);
+    }
+
+    /**
+     * Appends a field value without the field name or separator.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param value the value to append, possibly {@code null}.
+     * @param fullDetail whether to show full detail, or {@code null} to use the style's default.
+     */
+    private void appendFieldValue(final StringBuffer buffer, final String fieldName, final Object value, final Boolean fullDetail) {
+        if (value == null) {
+            appendNullText(buffer, fieldName);
+        } else {
+            appendInternal(buffer, fieldName, value, isFullDetail(fullDetail));
+        }
+    }
+
+    /**
      * Appends the {@link System#identityHashCode(java.lang.Object)}.
      *
      * @param buffer The {@link StringBuffer} to populate.
@@ -1763,7 +2343,7 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected void appendIdentityHashCode(final StringBuffer buffer, final Object object) {
         if (isUseIdentityHashCode() && object != null) {
-            register(object);
+            register(buffer, object);
             buffer.append('@');
             buffer.append(ObjectUtils.identityHashCodeHex(object));
         }
@@ -1791,11 +2371,13 @@ public abstract class ToStringStyle implements Serializable {
      * @param detail    output detail or not.
      */
     protected void appendInternal(final StringBuffer buffer, final String fieldName, final Object value, final boolean detail) {
-        if (isRegistered(value) && !(value instanceof Number || value instanceof Boolean || value instanceof Character)) {
+        final boolean registered = isRegistered(value);
+        if (!registered) {
+            register(value);
+        } else if (!isExcludedFromCycleDetection(value)) {
             appendCyclicObject(buffer, fieldName, value);
             return;
         }
-        register(value);
         try {
             if (value instanceof Collection<?>) {
                 if (detail) {
@@ -1810,66 +2392,32 @@ public abstract class ToStringStyle implements Serializable {
                     appendSummarySize(buffer, fieldName, ((Map<?, ?>) value).size());
                 }
             } else if (value instanceof long[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (long[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (long[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (long[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof int[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (int[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (int[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (int[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof short[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (short[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (short[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (short[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof byte[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (byte[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (byte[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (byte[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof char[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (char[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (char[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (char[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof double[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (double[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (double[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (double[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof float[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (float[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (float[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (float[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof boolean[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (boolean[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (boolean[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (boolean[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (ObjectUtils.isArray(value)) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (Object[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (Object[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (Object[]) value, detail, ToStringStyle::appendArrayDetail, ToStringStyle::appendSummary);
             } else if (detail) {
                 appendDetail(buffer, fieldName, value);
             } else {
                 appendSummary(buffer, fieldName, value);
             }
         } finally {
-            unregister(value);
+            if (!registered) {
+                unregister(value);
+            }
         }
     }
 
@@ -1888,31 +2436,126 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Shares the element loop between the two array detail methods. An explicit append already guards the array before calling the style's override.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     */
+    private void appendObjectArray(final StringBuffer buffer, final String fieldName, final Object[] array) {
+        if (ARRAY_GUARD.contains(array)) {
+            appendArrayElements(buffer, fieldName, array);
+        } else {
+            appendArrayDetail(buffer, fieldName, array, ToStringStyle::appendArrayElements);
+        }
+    }
+
+    /**
+     * Checks for a cycle before invoking the reflection hook. The hook can delegate to an explicit append, so the formatter that visits the elements
+     * enters the array.
+     *
+     * @param buffer the buffer to populate.
+     * @param array the array to append.
+     */
+    final void appendReflectedArray(final StringBuffer buffer, final Object array) {
+        if (array instanceof Object[] && ARRAY_GUARD.contains(array)) {
+            appendCyclicObject(buffer, null, array);
+        } else {
+            reflectionAppendArrayDetail(buffer, null, array);
+        }
+    }
+
+    /**
+     * Appends a reflected root array before any other content. By default, the array goes inside the usual object delimiters.
+     *
+     * @param buffer the buffer to populate.
+     * @param array the root array to append.
+     * @return whether the style wrote the complete root value and the builder should skip {@link #appendEnd(StringBuffer, Object)}.
+     */
+    boolean appendRootArray(final StringBuffer buffer, final Object array) {
+        appendReflectedArray(buffer, array);
+        return false;
+    }
+
+    /**
      * Appends to the {@code toString} the start of data indicator.
      *
      * <p>
      * Direct calls open traversal state for this buffer. Complete the output with {@link #appendEnd(StringBuffer, Object)} or the owning builder's
-     * {@link ToStringBuilder#toString()} to release its traversal state.
+     * {@link ToStringBuilder#toString()} to release that state.
+     * </p>
+     *
+     * <p>
+     * If a start callback throws, this method releases the registration and traversal state it acquired. Any text already appended remains in the buffer.
      * </p>
      *
      * @param buffer The {@link StringBuffer} to populate.
      * @param object The {@link Object} to build a {@code toString} for.
      */
     public void appendStart(final StringBuffer buffer, final Object object) {
-        if (TRAVERSAL_ACTIVE.get() == null) {
-            Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
-            if (direct == null) {
-                direct = new WeakHashMap<>();
-                DIRECT_TRAVERSALS.set(direct);
-            }
-            direct.put(buffer, getTraversal(buffer));
-        }
+        final Traversal active = TRAVERSAL_ACTIVE.get();
+        final Traversal traversal = active == null ? getTraversal(buffer) : active;
         if (object != null) {
-            appendClassName(buffer, object);
-            appendIdentityHashCode(buffer, object);
-            appendContentStart(buffer);
-            if (isFieldSeparatorAtStart()) {
-                appendFieldSeparator(buffer);
+            final RootRegistry roots = roots();
+            final boolean sameOutput = roots.isStarting(buffer, object);
+            if (sameOutput && roots.startingStyle == this) {
+                roots.startingStyle = null;
+                appendStartDetails(buffer, object);
+                return;
+            }
+            appendStartDirect(buffer, object, traversal, sameOutput ? roots : null);
+            if (sameOutput) {
+                // The enclosing call retains the traversal only if all its callbacks succeed.
+                return;
+            }
+        }
+        // The local reference keeps the traversal alive during startup. Retain it between calls only after success.
+        if (active == null) {
+            retainTraversal(buffer, traversal);
+        }
+    }
+
+    /**
+     * Writes the opening elements for a non-null root.
+     *
+     * @param buffer the output buffer.
+     * @param object the object being formatted.
+     */
+    private void appendStartDetails(final StringBuffer buffer, final Object object) {
+        appendClassName(buffer, object);
+        appendIdentityHashCode(buffer, object);
+        appendContentStart(buffer);
+        if (isFieldSeparatorAtStart()) {
+            appendFieldSeparator(buffer);
+        }
+    }
+
+    /**
+     * Starts a direct output and restores the enclosing output's state if a callback fails.
+     *
+     * @param buffer the output buffer.
+     * @param object the object being formatted.
+     * @param traversal the traversal shared by the callbacks.
+     * @param enclosing the enclosing start on this buffer and root, or {@code null} for a separate output.
+     */
+    private void appendStartDirect(final StringBuffer buffer, final Object object, final Traversal traversal, final RootRegistry enclosing) {
+        final Traversal previous = traversal.copyIfVisited();
+        final boolean delegated = enclosing != null && enclosing.starting != null;
+        final RootRegistration registered = delegated ? getRootRegistration(object) : null;
+        boolean started = false;
+        try {
+            if (delegated) {
+                appendStartDetails(buffer, object);
+            } else {
+                start(null, buffer, object, false);
+            }
+            started = true;
+        } finally {
+            if (!started) {
+                if (delegated && enclosing.starting != registered) {
+                    releaseRoot(object, enclosing.starting);
+                }
+                traversal.restore(previous);
             }
         }
     }
@@ -2087,16 +2730,37 @@ public abstract class ToStringStyle implements Serializable {
      * @since 2.0
      */
     public void appendToString(final StringBuffer buffer, final String toString) {
-        if (toString != null) {
-            final int pos1 = toString.indexOf(getContentStart()) + getContentStart().length();
-            final int pos2 = toString.lastIndexOf(getContentEnd());
-            if (pos1 != pos2 && pos1 >= 0 && pos2 >= 0) {
-                if (isFieldSeparatorAtStart()) {
-                    removeLastFieldSeparator(buffer);
+        if (toString == null) {
+            return;
+        }
+        final String opening = getContentStart();
+        final int end = toString.lastIndexOf(getContentEnd());
+        int start = getContentStartIndex(toString, opening, end) + opening.length();
+        if (start < 0 || start >= end) {
+            return;
+        }
+        final boolean atStart = isFieldSeparatorAtStart();
+        final boolean atEnd = isFieldSeparatorAtEnd();
+        if (atStart && !atEnd) {
+            removeLastFieldSeparator(buffer);
+        } else if (atStart && buffer.length() > 0) {
+            // The style may write a different separator at the beginning of an object than between fields.
+            final String separator = getLeadingFieldSeparator(toString, start);
+            if (separator.length() <= end - start && toString.startsWith(separator, start)) {
+                start += separator.length();
+                if (start == end) {
+                    return;
                 }
-                buffer.append(toString, pos1, pos2);
-                appendFieldSeparator(buffer);
+                if (!Strings.CS.endsWith(buffer, separator)) {
+                    appendFieldSeparatorIfMissing(buffer, buffer.length());
+                }
             }
+        }
+        buffer.append(toString, start, end);
+        if (atEnd) {
+            appendFieldSeparatorIfMissing(buffer, end - start);
+        } else {
+            appendFieldSeparator(buffer);
         }
     }
 
@@ -2146,6 +2810,56 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Finds the opening delimiter, skipping brackets in an array class name.
+     *
+     * @param source the formatted object.
+     * @param opening the opening delimiter.
+     * @param end the index of the closing delimiter.
+     * @return the delimiter index, or -1 if it is absent.
+     */
+    private int getContentStartIndex(final String source, final String opening, final int end) {
+        final int first = source.indexOf(opening);
+        if (first < 0 || !(opening.startsWith("[") || opening.startsWith("]")) || !isUseClassName()) {
+            return first;
+        }
+        final int bracket = source.indexOf('[');
+        if (bracket < 0 || bracket > first) {
+            return first;
+        }
+        final boolean identity = isUseIdentityHashCode();
+        // Brackets after the identity hash code belong to the content, even when the value looks like another array prefix.
+        if (identity && getIdentityHashCodeEnd(source, source.lastIndexOf('@', bracket)) == bracket) {
+            return first;
+        }
+        final boolean shortName = isUseShortClassName();
+        // A full array name starts with a bracket. A bracket following a class identifier starts the content.
+        if (!identity && !shortName && bracket > 0 && Character.isJavaIdentifierPart(source.codePointBefore(bracket))) {
+            return first;
+        }
+        // Each dimension adds [] to a short name (int[][]) or [ to a full name ([[I).
+        final String dimension = shortName ? "[]" : "[";
+        int nameEnd = bracket;
+        while (source.startsWith(dimension, nameEnd)) {
+            nameEnd += dimension.length();
+        }
+        if (!shortName) {
+            // Skip the primitive type code or the reference type name.
+            if (source.startsWith("L", nameEnd)) {
+                nameEnd = source.indexOf(';', nameEnd) + 1;
+            } else if (nameEnd < source.length() && "BCDFIJSZ".indexOf(source.charAt(nameEnd)) >= 0) {
+                nameEnd++;
+            } else {
+                return first;
+            }
+        } else if (!identity) {
+            // The last [] may enclose empty content. Keep the opening delimiter entirely before the closing delimiter.
+            return nameEnd > first ? source.lastIndexOf(opening, Math.min(nameEnd, end - opening.length())) : first;
+        }
+        final int index = identity ? getIdentityHashCodeEnd(source, nameEnd) : nameEnd;
+        return index > first && source.startsWith(opening, index) ? index : first;
+    }
+
+    /**
      * Gets the field name value separator text.
      *
      * @return The current field name value separator text.
@@ -2161,6 +2875,20 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected String getFieldSeparator() {
         return fieldSeparator;
+    }
+
+    /**
+     * Gets the separator at the start of the supplied object's fields.
+     *
+     * @param source the formatted object.
+     * @param start the start of its content.
+     * @return the custom separator if it matches, otherwise the configured separator.
+     */
+    private String getLeadingFieldSeparator(final String source, final int start) {
+        final StringBuffer prefix = new StringBuffer().append(source, 0, start);
+        appendFieldSeparator(prefix);
+        final String separator = prefix.substring(start);
+        return source.startsWith(separator, start) ? separator : getFieldSeparator();
     }
 
     /**
@@ -2236,6 +2964,26 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected String getSummaryObjectStartText() {
         return summaryObjectStartText;
+    }
+
+    /**
+     * Tests whether a style can wrap the field separator at a line break.
+     *
+     * @return whether the style overrides the separator appender or its methods cannot be inspected.
+     */
+    private boolean hasCustomFieldSeparator() {
+        for (Class<?> type = getClass(); type != ToStringStyle.class; type = type.getSuperclass()) {
+            try {
+                type.getDeclaredMethod("appendFieldSeparator", StringBuffer.class);
+                return true;
+            } catch (final NoSuchMethodException ignored) {
+                // Check the superclass for an inherited override.
+            } catch (final LinkageError | SecurityException ignored) {
+                // An unrelated method may reference an optional class. Preserve the formatted line break.
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -2344,6 +3092,10 @@ public abstract class ToStringStyle implements Serializable {
      * @since 2.0
      */
     protected void reflectionAppendArrayDetail(final StringBuffer buffer, final String fieldName, final Object array) {
+        if (array instanceof Object[]) {
+            appendObjectArray(buffer, fieldName, (Object[]) array);
+            return;
+        }
         buffer.append(getArrayStart());
         final int length = Array.getLength(array);
         for (int i = 0; i < length; i++) {
@@ -2610,5 +3362,55 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected void setUseShortClassName(final boolean useShortClassName) {
         this.useShortClassName = useShortClassName;
+    }
+
+    /**
+     * Starts an output while preserving the enclosing registration.
+     *
+     * <p>
+     * Builders invoke {@link #appendStart(StringBuffer, Object)} so that overrides run. Direct calls have already entered that method.
+     * </p>
+     *
+     * @param builder the builder starting this output, or {@code null} for a direct call.
+     * @param buffer the output buffer.
+     * @param object the object being formatted.
+     * @param part whether the builder formats one part of a larger output.
+     * @return the registration joined by this output, or {@code null} for an output tracked by buffer or a null root.
+     */
+    final RootRegistration start(final ToStringBuilder builder, final StringBuffer buffer, final Object object, final boolean part) {
+        final RootRegistry roots = roots();
+        final Output borrowed = builder == null ? roots.getOutput(buffer, object) : null;
+        final RootRegistration borrowedRegistration = borrowed == null ? null : borrowed.registration;
+        final RootRegistration previous = roots.starting;
+        final StringBuffer previousBuffer = roots.startingBuffer;
+        final ToStringStyle previousStyle = roots.startingStyle;
+        roots.starting = borrowed == null ? roots.registerRoot(buffer, object, builder != null, part) : null;
+        roots.startingBuffer = buffer;
+        roots.startingStyle = builder == null ? null : this;
+        boolean started = false;
+        try {
+            if (builder == null) {
+                appendStartDetails(buffer, object);
+            } else {
+                builder.appenTraversal(() -> appendStart(buffer, object));
+            }
+            started = true;
+            return roots.starting;
+        } finally {
+            final RootRegistration registration = roots.starting;
+            roots.startingStyle = previousStyle;
+            roots.startingBuffer = previousBuffer;
+            roots.starting = previous;
+            if (borrowed != null) {
+                if (!started && borrowed.registration != borrowedRegistration) {
+                    borrowed.release(object);
+                }
+            } else if (!started) {
+                releaseOutput(buffer, object, registration);
+            } else if (registration != null && !isRegistered(object)) {
+                releaseRoot(object, registration);
+            }
+            roots.removeIfEmpty();
+        }
     }
 }

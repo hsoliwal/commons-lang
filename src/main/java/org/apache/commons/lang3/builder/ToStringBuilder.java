@@ -17,6 +17,7 @@
 package org.apache.commons.lang3.builder;
 
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -70,15 +71,14 @@ import org.apache.commons.lang3.ObjectUtils;
  * </p>
  *
  * <p>
- * Alternatively, there is a method that uses reflection to determine
- * the fields to test. Because these fields are usually private, the method,
- * {@code reflectionToString}, uses {@code AccessibleObject.setAccessible} to
- * change the visibility of the fields. This will fail under a security manager,
- * unless the appropriate permissions are set up correctly. It is also
- * slower than testing explicitly.
+ * Alternatively, {@code reflectionToString} uses reflection to determine which fields to append. By default, it calls {@code setAccessible(true)}
+ * to read private fields. With forced access disabled, it reads only public fields accessible under normal Java access checks and treats unreadable
+ * fields as null.
  * </p>
+ *
  * <p>
- * See also {@link AbstractBuilder#setForceAccessible(boolean)}
+ * See also {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} to learn how the {@code "AbstractReflection.forceAccessible"} system property controls
+ * whether {@code reflectionToString} calls {@code setAccessible(true)} on fields.
  * </p>
  *
  * <p>
@@ -104,7 +104,7 @@ import org.apache.commons.lang3.ObjectUtils;
  * the {@link ToStringStyle} passed into the constructor.
  * </p>
  *
- * @see AbstractBuilder#setForceAccessible(boolean)
+ * @see AbstractReflection.AbstractBuilder#setForceAccessible(boolean)
  * @since 1.0
  */
 public class ToStringBuilder extends AbstractReflection implements Builder<String> {
@@ -164,6 +164,43 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
             this.style = style;
             return asThis();
         }
+    }
+
+    /**
+     * Builds one part of a larger output, releasing its root and traversal even when another part fails.
+     */
+    static final class Part extends ToStringBuilder implements AutoCloseable {
+
+        /**
+         * Starts a part and tracks its buffer until the caller closes it.
+         *
+         * @param object the object to format.
+         * @param style the style to use, or {@code null} for the default.
+         */
+        Part(final Object object, final ToStringStyle style) {
+            super(builder().setObject(object).setStyle(style), true);
+        }
+
+        @Override
+        public void close() {
+            abortOutput(null);
+        }
+    }
+
+    /**
+     * Tracks cleanup only while a constructor or a diff part can still abandon its output.
+     */
+    private static final class PendingOutput {
+
+        /**
+         * Whether a failed completion already released this output's registration.
+         */
+        private boolean completionFailed;
+
+        /**
+         * Whether a failed operation interrupted a direct style call on this buffer.
+         */
+        private boolean interruptedDirectOutput;
     }
 
     /**
@@ -245,7 +282,7 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
      * @see ReflectionToStringBuilder#toString(Object,ToStringStyle,boolean)
      */
     public static String reflectionToString(final Object object, final ToStringStyle style, final boolean outputTransients) {
-        return ReflectionToStringBuilder.toString(object, style, outputTransients, false, null);
+        return ReflectionToStringBuilder.toString(object, style, outputTransients);
     }
 
     /**
@@ -303,6 +340,17 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     private final Object object;
 
     /**
+     * Cleanup state during reflection builder configuration or while a diff part is open.
+     */
+    @ToStringExclude
+    private transient PendingOutput pendingOutput;
+
+    /**
+     * The registration joined at construction, or {@code null} for a null root or a root tracked by output buffer.
+     */
+    private final ToStringStyle.RootRegistration registration;
+
+    /**
      * The style of output to use, not null.
      */
     private final ToStringStyle style;
@@ -313,12 +361,25 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     private final ToStringStyle.Traversal traversal;
 
     private ToStringBuilder(final Builder builder) {
+        this(builder, false);
+    }
+
+    /**
+     * Initializes the builder. A part must associate its buffer with the root before starting the style.
+     *
+     * @param builder the builder settings.
+     * @param part whether this is one part of a larger output.
+     */
+    private ToStringBuilder(final Builder builder, final boolean part) {
         super(builder);
         this.style = builder.style != null ? builder.style : getDefaultStyle();
         this.buffer = builder.buffer != null ? builder.buffer : new StringBuffer(512);
         this.object = builder.object;
         this.traversal = ToStringStyle.getTraversal(buffer);
-        appenTraversal(() -> style.appendStart(buffer, object));
+        this.registration = style.start(this, buffer, object, part);
+        if (part) {
+            pendingOutput = new PendingOutput();
+        }
     }
 
     /**
@@ -365,6 +426,30 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
      */
     public ToStringBuilder(final Object object, final ToStringStyle style, final StringBuffer buffer) {
         this(builder().setObject(object).setStyle(style).setBuffer(buffer));
+    }
+
+    /**
+     * Releases an unfinished output and restores any state borrowed from an enclosing output.
+     *
+     * @param restoreTraversal restores earlier visits, or {@code null} for a new traversal.
+     */
+    final void abortOutput(final Runnable restoreTraversal) {
+        // Completion releases the registration even when the style throws. Another output may then reuse the buffer.
+        if (pendingOutput == null) {
+            return;
+        }
+        if (!pendingOutput.completionFailed) {
+            ToStringStyle.releaseOutput(buffer, object, registration);
+            if (restoreTraversal == null) {
+                ToStringStyle.clearTraversal(buffer, traversal);
+            }
+        }
+        if (restoreTraversal != null) {
+            if (pendingOutput.interruptedDirectOutput) {
+                ToStringStyle.retainTraversal(buffer, traversal);
+            }
+            restoreTraversal.run();
+        }
     }
 
     /**
@@ -1075,6 +1160,9 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
             completed = true;
             return this;
         } finally {
+            if (!completed) {
+                recordFailure(false);
+            }
             ToStringStyle.endTraversal(buffer, traversal, owner, !completed);
         }
     }
@@ -1093,12 +1181,53 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     }
 
     /**
-     * Completes this builder's traversal and releases its visited objects.
+     * Completes the output and releases the traversal even if a field or the style fails to render.
      *
-     * @param owner whether this builder started the active traversal.
+     * @param output the action that completes the output.
+     * @return the completed output.
      */
-    void endTraversal(final boolean owner) {
-        ToStringStyle.endTraversal(buffer, traversal, owner, true);
+    final String completeTraversal(final Supplier<String> output) {
+        final boolean owner = startTraversal();
+        final ToStringStyle.RootRegistration current = ToStringStyle.getRootRegistration(object);
+        final StringBuffer previous = current == null ? null : current.setCompletingBuffer(buffer);
+        try {
+            final String result = output.get();
+            pendingOutput = null;
+            return result;
+        } catch (final RuntimeException | Error ex) {
+            recordFailure(true);
+            ToStringStyle.restoreRoot(object, current);
+            ToStringStyle.releaseRoot(object, registration);
+            throw ex;
+        } finally {
+            if (registration == null && object != null) {
+                ToStringStyle.closeOutput(buffer, object);
+            }
+            if (current != null) {
+                current.setCompletingBuffer(previous);
+            }
+            ToStringStyle.endTraversal(buffer, traversal, owner, true);
+        }
+    }
+
+    /**
+     * Runs the constructor setters and rolls back the output if a setter fails.
+     *
+     * @param restoreTraversal restores earlier visits, or {@code null} for a new traversal.
+     * @param setters the setters to run in order.
+     */
+    final void configure(final Runnable restoreTraversal, final Runnable setters) {
+        pendingOutput = new PendingOutput();
+        boolean configured = false;
+        try {
+            setters.run();
+            configured = true;
+        } finally {
+            if (!configured) {
+                abortOutput(restoreTraversal);
+            }
+            pendingOutput = null;
+        }
     }
 
     /**
@@ -1140,6 +1269,34 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     }
 
     /**
+     * Tests whether the output matches the one started by the constructor, even when a subclass overrides the getters.
+     *
+     * @param style the style being used.
+     * @param buffer the buffer being written.
+     * @param value the value being rendered.
+     * @return whether this is the original root output.
+     */
+    final boolean isRootOutput(final ToStringStyle style, final StringBuffer buffer, final Object value) {
+        return this.style == style && this.buffer == buffer && object == value;
+    }
+
+    /**
+     * Records which resources a failed operation releases before the enclosing output can be abandoned.
+     *
+     * @param completing whether the operation was completing the output.
+     */
+    private void recordFailure(final boolean completing) {
+        if (pendingOutput != null) {
+            if (completing) {
+                pendingOutput.completionFailed = true;
+            }
+            if (ToStringStyle.isDirectTraversal(buffer, traversal)) {
+                pendingOutput.interruptedDirectOutput = true;
+            }
+        }
+    }
+
+    /**
      * Starts or joins the active traversal using this builder's earlier appends.
      *
      * @return whether this builder owns the active traversal.
@@ -1147,7 +1304,6 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     boolean startTraversal() {
         return ToStringStyle.startTraversal(traversal);
     }
-
 
     /**
      * Returns the built {@code toString}.
@@ -1158,23 +1314,39 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
      * </p>
      *
      * <p>
-     * If the object is {@code null}, return the style's {@code nullText}
+     * If the object is {@code null}, this method appends the style's null text to the buffer.
      * </p>
      *
-     * @return The String {@code toString}
+     * @return The contents of the completed buffer.
      */
     @Override
     public String toString() {
-        final boolean owner = startTraversal();
-        try {
-            if (getObject() == null) {
-                getStringBuffer().append(getStyle().getNullText());
-            } else {
-                style.appendEnd(getStringBuffer(), getObject());
-            }
-            return getStringBuffer().toString();
-        } finally {
-            endTraversal(owner);
+        return completeTraversal(this::toStringInTraversal);
+    }
+
+    /**
+     * Completes the output within the caller's active traversal.
+     *
+     * @return The contents of the completed buffer.
+     */
+    final String toStringInTraversal() {
+        if (getObject() == null) {
+            getStringBuffer().append(getStyle().getNullText());
+        } else {
+            style.appendEnd(getStringBuffer(), getObject());
         }
+        return getStringBuffer().toString();
+    }
+
+    /**
+     * Completes a root value whose formatter supplied both delimiters.
+     *
+     * @return the contents of the completed buffer.
+     */
+    final String toStringRootValue() {
+        // Read the buffer first. If that fails, completeTraversal releases this builder's share of the root.
+        final String result = getStringBuffer().toString();
+        ToStringStyle.releaseRoot(object, registration);
+        return result;
     }
 }

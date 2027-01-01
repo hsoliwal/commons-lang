@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -38,10 +39,14 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.ReadsDefaultLocale;
 
 /**
  * Tests {@link Validate}.
  */
+@ReadsDefaultLocale
 class ValidateTest extends AbstractLangTest {
 
     @Nested
@@ -863,7 +868,7 @@ class ValidateTest extends AbstractLangTest {
                 @Test
                 void shouldThrowIllegalArgumentExceptionWithDefaultMessageForArrayWithNullElement() {
                     final IllegalArgumentException ex = assertIllegalArgumentException(() -> Validate.noNullElements(new String[] {"a", null}));
-                    assertEquals("The validated array contains null element at index: 1", ex.getMessage());
+                    assertEquals(String.format("The validated array contains null element at index: %d", 1), ex.getMessage());
                 }
 
                 @Test
@@ -879,6 +884,16 @@ class ValidateTest extends AbstractLangTest {
 
             @Nested
             final class WithMessage {
+
+                @ParameterizedTest
+                @ValueSource(ints = {0, 1, 2})
+                void shouldAppendIndexToMessageArgumentsForCollectionWithNullElement(final int index) {
+                    final List<String> collection = Arrays.asList("a", "b", "c");
+                    collection.set(index, null);
+                    final IllegalArgumentException ex = assertIllegalArgumentException(
+                        () -> Validate.noNullElements(collection, "%s at %d", "items"));
+                    assertEquals(String.format("items at %d", index), ex.getMessage());
+                }
 
                 @Test
                 void shouldNotThrowExceptionForNonEmptyCollection() {
@@ -919,11 +934,13 @@ class ValidateTest extends AbstractLangTest {
                     assertSame(col, Validate.noNullElements(col));
                 }
 
-                @Test
-                void shouldThrowIllegalArgumentExceptionWithDefaultMessageForCollectionWithNullElement() {
-                    final IllegalArgumentException ex = assertIllegalArgumentException(
-                        () -> Validate.noNullElements(Collections.singleton(null)));
-                    assertEquals("The validated collection contains null element at index: 0", ex.getMessage());
+                @ParameterizedTest
+                @ValueSource(ints = {0, 1, 2})
+                void shouldThrowIllegalArgumentExceptionWithDefaultMessageForCollectionWithNullElement(final int index) {
+                    final List<String> collection = Arrays.asList("a", "b", "c");
+                    collection.set(index, null);
+                    final IllegalArgumentException ex = assertIllegalArgumentException(() -> Validate.noNullElements(collection));
+                    assertEquals(String.format("The validated collection contains null element at index: %d", index), ex.getMessage());
                 }
 
                 @Test
@@ -931,6 +948,23 @@ class ValidateTest extends AbstractLangTest {
                     final NullPointerException ex = assertNullPointerException(() -> Validate.noNullElements((Collection<?>) null));
                     assertEquals("iterable", ex.getMessage());
                 }
+            }
+        }
+
+        @Nested
+        final class WithIterable {
+
+            @Test
+            void shouldReportIndexOfFirstNullElement() {
+                final Iterable<String> iterable = () -> Arrays.asList("a", null, "b", null).iterator();
+                final IllegalArgumentException ex = assertIllegalArgumentException(() -> Validate.noNullElements(iterable));
+                assertEquals(String.format("The validated collection contains null element at index: %d", 1), ex.getMessage());
+            }
+
+            @Test
+            void shouldReturnSameInstanceForEmptyIterable() {
+                final Iterable<String> iterable = () -> Collections.<String>emptyList().iterator();
+                assertSame(iterable, Validate.noNullElements(iterable));
             }
         }
     }
@@ -1449,13 +1483,13 @@ class ValidateTest extends AbstractLangTest {
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForIndexOutOfBounds() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(() -> Validate.validIndex(new String[] {"a"}, 1));
-                    assertEquals("The validated array index is invalid: 1", ex.getMessage());
+                    assertEquals(String.format("The validated array index is invalid: %d", 1), ex.getMessage());
                 }
 
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForNegativeIndex() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(() -> Validate.validIndex(new String[] {"a"}, -1));
-                    assertEquals("The validated array index is invalid: -1", ex.getMessage());
+                    assertEquals(String.format("The validated array index is invalid: %d", -1), ex.getMessage());
                 }
 
                 @Test
@@ -1519,13 +1553,13 @@ class ValidateTest extends AbstractLangTest {
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForIndexOutOfBounds() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(() -> Validate.validIndex("a", 1));
-                    assertEquals("The validated character sequence index is invalid: 1", ex.getMessage());
+                    assertEquals(String.format("The validated character sequence index is invalid: %d", 1), ex.getMessage());
                 }
 
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForNegativeIndex() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(() -> Validate.validIndex("a", -1));
-                    assertEquals("The validated character sequence index is invalid: -1", ex.getMessage());
+                    assertEquals(String.format("The validated character sequence index is invalid: %d", -1), ex.getMessage());
                 }
 
                 @Test
@@ -1591,14 +1625,14 @@ class ValidateTest extends AbstractLangTest {
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForIndexOutOfBounds() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(
                         () -> Validate.validIndex(Collections.singleton("a"), 1));
-                    assertEquals("The validated collection index is invalid: 1", ex.getMessage());
+                    assertEquals(String.format("The validated collection index is invalid: %d", 1), ex.getMessage());
                 }
 
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForNegativeIndex() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(
                         () -> Validate.validIndex(Collections.singleton("a"), -1));
-                    assertEquals("The validated collection index is invalid: -1", ex.getMessage());
+                    assertEquals(String.format("The validated collection index is invalid: %d", -1), ex.getMessage());
                 }
 
                 @Test

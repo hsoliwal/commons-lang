@@ -34,8 +34,8 @@ import java.util.concurrent.ExecutorService;
  * manages an arbitrary number of {@link BackgroundInitializer} objects,
  * executes them, and waits until they are completely initialized. This is
  * useful for applications that have to perform multiple initialization tasks
- * that can run in parallel (i.e. that do not depend on each other). This class
- * takes care about the management of an {@link ExecutorService} and shares it
+ * that can run in parallel (that is, that do not depend on each other). This class
+ * takes care of the management of an {@link ExecutorService} and shares it
  * with the {@link BackgroundInitializer} objects it is responsible for; so the
  * using application need not bother with these details.
  * </p>
@@ -102,7 +102,7 @@ public class MultiBackgroundInitializer extends BackgroundInitializer<MultiBackg
      * They allow access to all result objects produced by the
      * {@link BackgroundInitializer} objects managed by the owning instance. It
      * is also possible to retrieve status information about single
-     * {@link BackgroundInitializer}s, i.e. whether they completed normally or
+     * {@link BackgroundInitializer}s, that is, whether they completed normally or
      * caused an exception.
      */
     public static class MultiBackgroundInitializerResults {
@@ -222,6 +222,30 @@ public class MultiBackgroundInitializer extends BackgroundInitializer<MultiBackg
         }
     }
 
+    /**
+     * Adds a child failure to the aggregate, unwrapping one level of a {@link ConcurrentException}.
+     *
+     * @param aggregate The exception collecting the failures.
+     * @param failure The exception thrown by the child.
+     */
+    private static void addSuppressed(final ConcurrentException aggregate, final Exception failure) {
+        if (failure instanceof ConcurrentException) {
+            final Throwable cause = failure.getCause();
+            if (cause != null) {
+                aggregate.addSuppressed(cause);
+                return;
+            }
+            final Throwable[] suppressed = failure.getSuppressed();
+            if (suppressed.length > 0) {
+                for (final Throwable throwable : suppressed) {
+                    aggregate.addSuppressed(throwable);
+                }
+                return;
+            }
+        }
+        aggregate.addSuppressed(failure);
+    }
+
     /** A map with the child initializers. */
     private final Map<String, BackgroundInitializer<?>> childInitializers = new HashMap<>();
 
@@ -264,7 +288,9 @@ public class MultiBackgroundInitializer extends BackgroundInitializer<MultiBackg
     /**
      * Calls the closer of all child {@code BackgroundInitializer} objects.
      *
-     * @throws ConcurrentException Thrown with all other exceptions as suppressed exceptions. ConcurrentException instances thrown by children are unwrapped.
+     * @throws ConcurrentException Thrown if one or more children throw an exception during close. The failures are collected as suppressed exceptions.
+     *         A child {@link ConcurrentException} contributes its immediate cause if present. If it has no cause, it contributes its suppressed
+     *         exceptions or, if there are none, the exception itself.
      * @since 3.14.0
      */
     @Override
@@ -277,13 +303,7 @@ public class MultiBackgroundInitializer extends BackgroundInitializer<MultiBackg
                 if (exception == null) {
                     exception = new ConcurrentException();
                 }
-                if (e instanceof ConcurrentException) {
-                    // Because ConcurrentException is only created by classes in this package
-                    // we can safely unwrap it.
-                    exception.addSuppressed(e.getCause());
-                } else {
-                    exception.addSuppressed(e);
-                }
+                addSuppressed(exception, e);
             }
         }
         if (exception != null) {
@@ -346,10 +366,14 @@ public class MultiBackgroundInitializer extends BackgroundInitializer<MultiBackg
     }
 
     /**
-     * Tests whether this all child {@code BackgroundInitializer} objects are initialized. Once initialized, always returns true.
+     * Tests whether all child initializers have completed initialization successfully.
      *
-     * @return Whether all child {@code BackgroundInitializer} objects instance are initialized. Once initialized, always returns true. If there are no child
-     *         {@code BackgroundInitializer} objects return false.
+     * <p>
+     * Returns {@code false} if there are no child initializers or if any child's {@link BackgroundInitializer#isInitialized()} returns {@code false}. A child
+     * query may return {@code false} when interrupted, even after initialization completed successfully.
+     * </p>
+     *
+     * @return {@code true} if there is at least one child initializer and all child queries return {@code true}, otherwise {@code false}.
      * @since 3.14.0
      */
     @Override

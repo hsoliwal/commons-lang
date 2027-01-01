@@ -21,7 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -165,6 +167,18 @@ class FastDateParserTest extends AbstractLangTest {
             Arguments.of((TriFunction<String, TimeZone, Locale, DateParser>) FastDateFormat::getInstance)
         // @formatter:on
         );
+    }
+
+    /**
+     * Gets the first strategy so tests can check cache reuse independently of the parsed value.
+     *
+     * @param parser The parser to inspect.
+     * @return The first strategy.
+     * @throws IllegalAccessException if the field cannot be read.
+     */
+    private static Object getFirstStrategy(final FastDateParser parser) throws IllegalAccessException {
+        final List<?> patterns = parser.getPatterns();
+        return FieldUtils.readField(patterns.get(0), "strategy", true);
     }
 
     private static Calendar initializeCalendar(final TimeZone timeZone) {
@@ -357,6 +371,14 @@ class FastDateParserTest extends AbstractLangTest {
     }
 
     @Test
+    @DefaultLocale(language = "fr", country = "FR")
+    void testConstructorNullLocale() throws ParseException {
+        final FastDateParser parser = new FastDateParser("dd MMMM yyyy", TimeZones.GMT, null);
+        assertEquals(Locale.FRANCE, parser.getLocale());
+        assertEquals(new Date(0), parser.parse("01 janvier 1970"));
+    }
+
+    @Test
     void testDayNumberOfWeek() throws ParseException {
         final DateParser parser = getInstance("u");
         final Calendar calendar = Calendar.getInstance();
@@ -399,6 +421,25 @@ class FastDateParserTest extends AbstractLangTest {
         final TimeZone timeZone = TimeZone.getTimeZone("UTC");
         assertEquals(date, new FastDateParser("yyyy-MM-dd'T'HH:mm:ssXXX", timeZone, Locale.US).parse("2026-01-17T10:00:00+05:30"));
         assertEquals(date, new FastDateParser("yyyy-MM-dd'T'HH:mm:ssXX", timeZone, Locale.US).parse("2026-01-17T10:00:00+0530"));
+    }
+
+    @Test
+    @DefaultLocale(language = "en", country = "US")
+    void testIsoExtendedStrategyCacheIsBounded() throws IllegalAccessException, ParseException {
+        final FastDateParser parser = new FastDateParser("yyyy-MM-ddZZZ", TimeZones.GMT, null);
+        final Object first = FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.US);
+        final Object standardZone = getFirstStrategy(new FastDateParser("z", TimeZones.GMT, Locale.US));
+        // Use private-use subtags so the test does not depend on the number of locales installed in the JDK.
+        for (int i = 1; i < AbstractFormatCache.MAX_CACHE_SIZE; i++) {
+            FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.forLanguageTag("en-US-x-" + i));
+        }
+        assertSame(first, FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(null));
+        final Object added = FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.UK);
+        assertNotSame(first, FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.US));
+        assertSame(added, FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.UK));
+        assertSame(standardZone, getFirstStrategy(new FastDateParser("z", TimeZones.GMT, Locale.US)));
+        assertEquals(new Date(0), parser.parse("1970-01-01+00:00"));
+        assertEquals(new Date(0), new FastDateParser(parser.getPattern(), TimeZones.GMT, Locale.US).parse("1970-01-01+00:00"));
     }
 
     @Test
@@ -525,6 +566,28 @@ class FastDateParserTest extends AbstractLangTest {
         assertEquals(SWEDEN, parser.getLocale());
     }
 
+    @ParameterizedTest
+    @CsvSource({ "G, AD, MMM", "MMM, Jan, E", "E, Thu, MMM", "a, AM, MMM", "z, GMT, MMM" })
+    void testLocaleSpecificStrategyCacheIsBounded(final String pattern, final String text, final String otherPattern)
+            throws IllegalAccessException, ParseException {
+        final FastDateParser parser = new FastDateParser(pattern, TimeZones.GMT, Locale.US);
+        final Object first = getFirstStrategy(parser);
+        final Object otherField = getFirstStrategy(new FastDateParser(otherPattern, TimeZones.GMT, Locale.US));
+        final Object extendedZone = FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.US);
+        for (int i = 1; i < AbstractFormatCache.MAX_CACHE_SIZE; i++) {
+            DateUtils.parseDate(text, Locale.forLanguageTag("en-US-x-" + i), pattern);
+        }
+        assertSame(first, getFirstStrategy(new FastDateParser(pattern, TimeZones.GMT, Locale.US)));
+        final FastDateParser added = new FastDateParser(pattern, TimeZones.GMT, Locale.UK);
+        final FastDateParser replacement = new FastDateParser(pattern, TimeZones.GMT, Locale.US);
+        assertNotSame(first, getFirstStrategy(replacement));
+        assertSame(getFirstStrategy(added), getFirstStrategy(new FastDateParser(pattern, TimeZones.GMT, Locale.UK)));
+        assertSame(otherField, getFirstStrategy(new FastDateParser(otherPattern, TimeZones.GMT, Locale.US)));
+        assertSame(extendedZone, FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.US));
+        assertEquals(new Date(0), parser.parse(text));
+        assertEquals(new Date(0), replacement.parse(text));
+    }
+
     /**
      * Tests that pre-1000AD years get padded with yyyy
      *
@@ -554,6 +617,50 @@ class FastDateParserTest extends AbstractLangTest {
 
         cal.set(1000, Calendar.JANUARY, 1);
         assertEquals(cal.getTime(), parser.parse("01.01.1000"));
+    }
+
+    @ParameterizedTest
+    @MethodSource(DATE_PARSER_PARAMETERS)
+    void testParseCalendarDefersValidation(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider) {
+        final String[][] cases = {
+            { "yyyy-MM-dd", "2021-13-01" },
+            { "yyyy-MM-dd", "2021-02-30" },
+            { "yyyy-MM-dd HH:mm", "2021-01-01 25:00" },
+            { "yyyy-MM-dd HH:mm", "2021-01-01 12:99" }
+        };
+        for (final String[] testCase : cases) {
+            final DateParser parser = getInstance(dpProvider, testCase[0], TimeZones.GMT, Locale.US);
+            final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
+            calendar.clear();
+            calendar.setLenient(false);
+            final ParsePosition pos = new ParsePosition(0);
+            final String input = testCase[1];
+            assertTrue(parser.parse(input, pos, calendar), input);
+            assertEquals(input.length(), pos.getIndex(), input);
+            assertEquals(-1, pos.getErrorIndex(), input);
+            assertThrows(IllegalArgumentException.class, calendar::getTime, input);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource(DATE_PARSER_PARAMETERS)
+    void testParseCalendarValidatesWeekDate(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider) {
+        final String[][] cases = {
+            { "YYYY-ww", "2021-60" },
+            { "YYYY-'W'ww-u", "2021-W01-0" },
+            // Applying a valid week date also validates the time-of-day fields.
+            { "YYYY-'W'ww-u HH:mm", "2021-W01-1 25:00" },
+            { "YYYY-'W'ww-u HH:mm", "2021-W01-1 12:99" }
+        };
+        for (final String[] testCase : cases) {
+            final DateParser parser = getInstance(dpProvider, testCase[0], TimeZones.GMT, Locale.US);
+            final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
+            calendar.clear();
+            calendar.setLenient(false);
+            final ParsePosition pos = new ParsePosition(0);
+            final String input = testCase[1];
+            assertThrows(IllegalArgumentException.class, () -> parser.parse(input, pos, calendar), input);
+        }
     }
 
     @ParameterizedTest

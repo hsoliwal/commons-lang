@@ -61,7 +61,8 @@ import org.apache.commons.lang3.LocaleUtils;
  * </p>
  *
  * <p>
- * Date parsing uses {@link java.text.SimpleDateFormat} patterns. The {@code S} pattern letter represents the millisecond field,
+ * Date parsing uses {@link FastDateParser} patterns, which are compatible with {@link java.text.SimpleDateFormat} except for time zone differences.
+ * The {@code S} pattern letter represents the millisecond field,
  * which is parsed as a whole number. For example, the pattern {@code ss.SSS} parses {@code 05.1} as five seconds and one millisecond.
  * Repeating {@code S} does not provide sub-millisecond precision. For fractional-second parsing, use
  * {@link java.time.format.DateTimeFormatter}.
@@ -815,8 +816,8 @@ public class DateUtils {
      *   (equivalent to calendar.get(Calendar.MINUTES))</li>
      *  <li>January 6, 2008 7:15:10.538 with Calendar.HOUR_OF_DAY as fragment will return 15
      *   (equivalent to calendar.get(Calendar.MINUTES))</li>
-     *  <li>January 1, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 15</li>
-     *  <li>January 6, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 435 (7*60 + 15)</li>
+     *  <li>January 1, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 435 (7*60 + 15)</li>
+     *  <li>January 6, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 7635 (5*24*60 + 7*60 + 15)</li>
      *  <li>January 16, 2008 7:15:10.538 with Calendar.MILLISECOND as fragment will return 0
      *   (a millisecond cannot be split in minutes)</li>
      * </ul>
@@ -857,8 +858,8 @@ public class DateUtils {
      *   (equivalent to deprecated date.getMinutes())</li>
      *  <li>January 6, 2008 7:15:10.538 with Calendar.HOUR_OF_DAY as fragment will return 15
      *   (equivalent to deprecated date.getMinutes())</li>
-     *  <li>January 1, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 15</li>
-     *  <li>January 6, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 435 (7*60 + 15)</li>
+     *  <li>January 1, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 435 (7*60 + 15)</li>
+     *  <li>January 6, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 7635 (5*24*60 + 7*60 + 15)</li>
      *  <li>January 16, 2008 7:15:10.538 with Calendar.MILLISECOND as fragment will return 0
      *   (a millisecond cannot be split in minutes)</li>
      * </ul>
@@ -1391,10 +1392,15 @@ public class DateUtils {
      * </p>
      * The parser will be lenient toward the parsed date.
      *
+     * <p>
+     * Patterns follow {@link FastDateParser}, including its time zone rules. The pattern {@code ZZ} accepts {@code Z} or a colon-separated offset
+     * such as {@code -05:00}, but not {@code -0500}. Use {@code Z} or {@code XX} for offsets without a colon, such as {@code -0500}.
+     * </p>
+     *
      * @param str  The date to parse, not null.
      * @param locale The locale whose date format symbols should be used. If {@code null},
      * the system locale is used (as per {@link #parseDate(String, String...)}).
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
      * @throws ParseException Thrown if none of the date patterns were suitable (or there were none).
@@ -1414,8 +1420,13 @@ public class DateUtils {
      * </p>
      * The parser will be lenient toward the parsed date.
      *
+     * <p>
+     * Patterns follow {@link FastDateParser}, including its time zone rules. The pattern {@code ZZ} accepts {@code Z} or a colon-separated offset
+     * such as {@code -05:00}, but not {@code -0500}. Use {@code Z} or {@code XX} for offsets without a colon, such as {@code -0500}.
+     * </p>
+     *
      * @param str  The date to parse, not null.
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
      * @throws ParseException Thrown if none of the date patterns were suitable (or there were none).
@@ -1435,10 +1446,15 @@ public class DateUtils {
      * </p>
      * The parser parses strictly - it does not allow for dates such as "February 942, 1996".
      *
+     * <p>
+     * Patterns follow {@link FastDateParser}, including its time zone rules. The pattern {@code ZZ} accepts {@code Z} or a colon-separated offset
+     * such as {@code -05:00}, but not {@code -0500}. Use {@code Z} or {@code XX} for offsets without a colon, such as {@code -0500}.
+     * </p>
+     *
      * @param str  The date to parse, not null.
      * @param locale The locale whose date format symbols should be used. If {@code null},
      * the system locale is used (as per {@link #parseDateStrictly(String, String...)}).
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
      * @throws ParseException Thrown if none of the date patterns were suitable.
@@ -1458,8 +1474,13 @@ public class DateUtils {
      * </p>
      * The parser parses strictly - it does not allow for dates such as "February 942, 1996".
      *
+     * <p>
+     * Patterns follow {@link FastDateParser}, including its time zone rules. The pattern {@code ZZ} accepts {@code Z} or a colon-separated offset
+     * such as {@code -05:00}, but not {@code -0500}. Use {@code Z} or {@code XX} for offsets without a colon, such as {@code -0500}.
+     * </p>
+     *
      * @param str  The date to parse, not null.
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
      * @throws ParseException Thrown if none of the date patterns were suitable.
@@ -1481,7 +1502,7 @@ public class DateUtils {
      * @param dateStr  The date to parse, not null.
      * @param locale The locale to use when interpreting the pattern, can be null in which
      * case the default system locale is used.
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @param lenient Specify whether or not date/time parsing is to be lenient.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
@@ -1531,8 +1552,8 @@ public class DateUtils {
      *
      * <p>
      * Rounding ignores fields below the immediately smaller field: minutes round up at 30 seconds, hours at 30 minutes,
-     * months at day 16 (day 15 in a 28-day month), and years at July. For {@code SEMI_MONTH}, days 1–8 round to the 1st,
-     * days 9–23 to the 16th, and days 24 onward to the 1st of the next month.
+     * months at day 16 (day 15 in a 28-day month and day 17 in a 31-day month), and years at July. For {@code SEMI_MONTH},
+     * days 1–8 round to the 1st, days 9–23 to the 16th, and days 24 onward to the 1st of the next month.
      * </p>
      *
      * <p>

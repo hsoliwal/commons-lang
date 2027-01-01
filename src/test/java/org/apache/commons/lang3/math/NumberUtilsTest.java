@@ -651,9 +651,7 @@ class NumberUtilsTest extends AbstractLangTest {
         assertEquals(Double.valueOf(Double.MAX_VALUE), NumberUtils.createNumber("" + Double.MAX_VALUE), "createNumber(String) LANG-693 failed");
         // LANG-822
         // ensure that the underlying negative number would create a BigDecimal
-        final Number bigNum = NumberUtils.createNumber("-1.1E-700F");
-        assertNotNull(bigNum);
-        assertEquals(BigDecimal.class, bigNum.getClass());
+        assertInstanceOf(BigDecimal.class, NumberUtils.createNumber("-1.1E-700F"));
         // LANG-1018
         assertEquals(Double.valueOf("-160952.54"), NumberUtils.createNumber("-160952.54"), "createNumber(String) LANG-1018 failed");
         // LANG-1187
@@ -680,7 +678,7 @@ class NumberUtilsTest extends AbstractLangTest {
         assertEquals(Long.decode("+0xFFFFFFFF"), NumberUtils.createNumber("+0xFFFFFFFF"), "createNumber(String) LANG-1645b failed");
         assertEquals(new BigInteger("+FFFFFFFFFFFFFFFF", 16), NumberUtils.createNumber("+0xFFFFFFFFFFFFFFFF"), "createNumber(String) LANG-1645c failed");
         // A hex literal too large for a Long but carrying an explicit 'L'/'l' type suffix must drop the suffix
-        // before falling back to BigInteger, matching the decimal path (e.g. "12345678901234567890L").
+        // before falling back to BigInteger, matching the decimal path (for example, "12345678901234567890L").
         assertEquals(new BigInteger("FFFFFFFFFFFFFFFF", 16), NumberUtils.createNumber("0xFFFFFFFFFFFFFFFFL"));
         assertEquals(new BigInteger("FFFFFFFFFFFFFFFF", 16), NumberUtils.createNumber("0xFFFFFFFFFFFFFFFFl"));
         assertEquals(new BigInteger("8000000000000000", 16), NumberUtils.createNumber("0x8000000000000000L"));
@@ -1295,13 +1293,13 @@ class NumberUtilsTest extends AbstractLangTest {
     @Test
     void testLang1087() {
         // no sign cases
-        assertEquals(Float.class, NumberUtils.createNumber("0.0").getClass());
+        assertInstanceOf(Float.class, NumberUtils.createNumber("0.0"));
         assertEquals(Float.valueOf("0.0"), NumberUtils.createNumber("0.0"));
         // explicit positive sign cases
-        assertEquals(Float.class, NumberUtils.createNumber("+0.0").getClass());
+        assertInstanceOf(Float.class, NumberUtils.createNumber("+0.0"));
         assertEquals(Float.valueOf("+0.0"), NumberUtils.createNumber("+0.0"));
         // negative sign cases
-        assertEquals(Float.class, NumberUtils.createNumber("-0.0").getClass());
+        assertInstanceOf(Float.class, NumberUtils.createNumber("-0.0"));
         assertEquals(Float.valueOf("-0.0"), NumberUtils.createNumber("-0.0"));
     }
 
@@ -1813,7 +1811,7 @@ class NumberUtilsTest extends AbstractLangTest {
     void testMinMaxSignedZero() {
         // The varargs overloads must agree with Math.min/Math.max (and the three-argument
         // overloads, which delegate to them) on the sign of zero. -0.0 is distinct from 0.0,
-        // e.g. 1 / -0.0 is -Infinity, so the raw bits are asserted here.
+        // For example, 1 / -0.0 is -Infinity, so the raw bits are asserted here.
         assertEquals(Double.doubleToRawLongBits(0.0d), Double.doubleToRawLongBits(NumberUtils.max(-0.0d, 0.0d)));
         assertEquals(Double.doubleToRawLongBits(0.0d), Double.doubleToRawLongBits(NumberUtils.max(0.0d, -0.0d)));
         assertEquals(Double.doubleToRawLongBits(-0.0d), Double.doubleToRawLongBits(NumberUtils.min(-0.0d, 0.0d)));

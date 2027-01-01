@@ -64,7 +64,7 @@ import org.apache.commons.lang3.function.FailablePredicate;
  * </p>
  *
  * <pre>{@code
- * Streams.failable(stream).forEach(m -> m.invoke(o, args));
+ * Streams.failableStream(stream).forEach(m -> m.invoke(o, args));
  * }</pre>
  * <p>
  * Obviously, the second version is much more concise and the spirit of Lambda expressions is met better than in the first version.
@@ -167,7 +167,7 @@ public class Streams {
     /**
      * A reduced, and simplified version of a {@link Stream} with failable method signatures.
      *
-     * @param <T> The streams element type.
+     * @param <T> The stream's element type.
      */
     public static class FailableStream<T> {
 
@@ -513,7 +513,7 @@ public class Streams {
      * intermediate objects, of type FailableStream), it is much more concise, and readable, and meets the spirit of Lambdas
      * better than the first version.
      *
-     * @param <T> The streams element type.
+     * @param <T> The stream's element type.
      * @param stream The stream, which is being converted.
      * @return The {@link FailableStream}, which has been created by converting the stream.
      * @since 3.13.0
@@ -557,7 +557,7 @@ public class Streams {
      * intermediate objects, of type FailableStream), it is much more concise, and readable, and meets the spirit of Lambdas
      * better than the first version.
      *
-     * @param <T> The streams element type.
+     * @param <T> The stream's element type.
      * @param stream The stream, which is being converted.
      * @return The {@link FailableStream}, which has been created by converting the stream.
      * @since 3.13.0
@@ -592,13 +592,13 @@ public class Streams {
     }
 
     /**
-     * Streams only instances of the give Class in a collection.
+     * Streams only instances of the given Class in a collection.
      * <p>
-     * This method shorthand for:
+     * For example, {@code Streams.instancesOf(String.class, collection)} is equivalent to:
      * </p>
-     * <pre>
-     * {@code (Stream<E>) Streams.toStream(collection).filter(collection, SomeClass.class::isInstance);}
-     * </pre>
+     * <pre>{@code
+     * Streams.of(collection).filter(String.class::isInstance).map(String.class::cast)
+     * }</pre>
      *
      * @param <E> The type of elements in the collection we want to stream.
      * @param clazz The type of elements in the collection we want to stream.
@@ -772,7 +772,7 @@ public class Streams {
      * intermediate objects, of type FailableStream), it is much more concise, and readable, and meets the spirit of Lambdas
      * better than the first version.
      *
-     * @param <E> The streams element type.
+     * @param <E> The stream's element type.
      * @param collection The stream, which is being converted.
      * @return The {@link FailableStream}, which has been created by converting the stream.
      * @deprecated Use {@link #failableStream(Collection)}.
@@ -817,7 +817,7 @@ public class Streams {
      * intermediate objects, of type FailableStream), it is much more concise, and readable, and meets the spirit of Lambdas
      * better than the first version.
      *
-     * @param <T> The streams element type.
+     * @param <T> The stream's element type.
      * @param stream The stream, which is being converted.
      * @return The {@link FailableStream}, which has been created by converting the stream.
      * @deprecated Use {@link #failableStream(Stream)}.

@@ -38,6 +38,8 @@ import java.nio.CharBuffer;
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests for {@link org.apache.commons.lang3.text.StrBuilder}.
@@ -174,6 +176,12 @@ class StrBuilderTest extends AbstractLangTest {
             assertEquals('e', array[2]);
             assertEquals(2, reader.skip(2));
             assertEquals(' ', reader.read());
+
+            assertEquals(4, reader.skip(Long.MAX_VALUE));
+            assertEquals(-1, reader.read());
+            assertEquals(0, reader.skip(Long.MAX_VALUE));
+            reader.reset();
+            assertEquals('o', reader.read());
 
             assertTrue(reader.ready());
             reader.close();
@@ -708,6 +716,12 @@ class StrBuilderTest extends AbstractLangTest {
         sb1.clear().append("\u00E5"); // LATIN SMALL LETTER A WITH RING ABOVE
         sb2.clear().append("\u212B"); // ANGSTROM SIGN, lower-cases to the same
         assertTrue(sb1.equalsIgnoreCase(sb2));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "abc"})
+    void testEqualsIgnoreCaseNull(final String contents) {
+        assertFalse(new StrBuilder(contents).equalsIgnoreCase(null));
     }
 
     @Test
